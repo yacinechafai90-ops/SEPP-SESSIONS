@@ -188,7 +188,7 @@ def product_from_row(row, category=None):
     if not photo.startswith('assets/') or '..' in Path(photo).parts or not (os.environ.get('SEPP_CLOUD_MODE') == '1' or (Path(__file__).resolve().parent/photo).is_file()):
         photo=None
     return {'id':record_key('products',row),'reference':record_key('products',row),'name':str(row['DESIGNATION']).strip(),
-            'type':raw_type,'category':category,'marketPrice':parse_number(row['PRIX SHOWROOM']),
+            'type':raw_type,'subCategory':raw_type or None,'category':category,'marketPrice':parse_number(row['PRIX SHOWROOM']),
             'offerPrice':parse_number(row['PRIX B2B CASH + TIMBRE']),
             'financing':{'3/6':parse_number(row['FACILITE 6 MOIS']),'12':parse_number(row['FACILITE 12 MOIS']),'18':parse_number(row['FACILITE 18 MOIS']),
                          **({'24':parse_number(row['FACILITE 24 MOIS'])} if str(row.get('FACILITE 24 MOIS') or '').strip() else {})},
@@ -212,6 +212,8 @@ def apply(catalogue,data):
         if not row: continue
         updated=product_from_row(row)
         product['type']=updated['type']
+        # Sous-catégorie lue par le site : la valeur saisie dans le tableau (colonne « sous categorie »).
+        product['subCategory']=updated['subCategory'] or product.get('subCategory')
         product['category']=updated['category']
         product['name']=str(row['DESIGNATION']).strip() or product['name']
         product['marketPrice']=parse_number(row['PRIX SHOWROOM'])

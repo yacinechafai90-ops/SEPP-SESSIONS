@@ -28,19 +28,8 @@
   const availableTerms = () => terms.filter((months) => bucketItems.every((item) => termsOf(item).includes(months)));
   const cashAllowed = () => formuleAutorisee('cash');
 
-  subCategory = function (product) {
-    const name = String(product.name || '').toLowerCase();
-    if (product.category === 'Téléviseurs') {
-      if (/neo\s*qled/.test(name)) return 'Neo QLED';
-      if (/\bqled\b/.test(name)) return 'QLED';
-      if (/\boled\b|\bo led\b|\bo\s*serie/.test(name)) return 'OLED';
-      if (/^UA/.test(product.reference)) return 'Crystal UHD';
-    }
-    if (product.category === 'Climatiseurs') return /wind\s*free/.test(name) ? 'WindFree' : null;
-    if (product.category === 'Réfrigérateurs') { const m = name.match(/(\d{3,4})\s*l\b/); return m ? m[1] + ' L' : null; }
-    if (product.category === 'Lave-linge') return /\btop\b/.test(name) ? 'Top' : /\bfront\b/.test(name) ? 'Frontale' : null;
-    return null;
-  };
+  // Sous-catégorie : celle du catalogue administré (plus de déduction depuis le nom).
+  subCategory = function (product) { return product.subCategory || null; };
   subCategoryOptions = (category) => [...new Set(products.filter((product) => category === 'all' || product.category === category).map(subCategory).filter(Boolean))];
 
   updateGrid = function () {

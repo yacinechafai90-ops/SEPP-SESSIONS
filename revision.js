@@ -758,47 +758,9 @@ function smartthings() {
 
 /* Catalogue enhancements: subcategories, bucket totals, simulator and contact footer. */
 
+// Sous-catégorie : valeur du catalogue (administration), la même que dans le tableau des produits.
 function subCategory(p) {
-  const n = String(p.name || '').toLowerCase();
-
-  if (p.category === 'Téléviseurs') {
-    if (/neo\s*qled/.test(n)) return 'Neo QLED';
-    if (/\boled\b|\bo led\b|\bo\s*serie/.test(n)) return 'OLED';
-    if (/\bqled\b/.test(n)) return 'QLED';
-    if (/crystal/.test(n)) return 'Crystal LED';
-  }
-
-  if (p.category === 'Lave-linge') {
-    return /top/i.test(n)
-      ? 'Top Load'
-      : /front/i.test(n)
-        ? 'Front Load'
-        : null;
-  }
-
-  if (p.category === 'Aspirateurs') {
-    return /canister/i.test(n)
-      ? 'Canister'
-      : /stick|jet/i.test(n)
-        ? 'Jet Stick'
-        : null;
-  }
-
-  if (p.category === 'Climatiseurs') {
-    return /wind\s*free/i.test(n) ? 'WindFree' : null;
-  }
-
-  if (p.category === 'Micro-ondes') {
-    const m = n.match(/(\d{2})\s*l/);
-    return m ? m[1] + ' L' : null;
-  }
-
-  if (p.category === 'Réfrigérateurs') {
-    const m = n.match(/(\d{3,4})\s*l/);
-    return m ? m[1] + ' L' : null;
-  }
-
-  return null;
+  return p.subCategory || null;
 }
 
 function subCategoryOptions(category) {
