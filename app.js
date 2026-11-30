@@ -942,6 +942,8 @@ function render(scroll=true){
     payments();
   }else if(currentRoute==='/brandshops'){
     brandshops();
+  }else if(currentRoute==='/smartthings'){
+    window.renderSmartThings($('#main'));
   }else if(currentRoute==='/garantie'){
     information(true);
   }else if(currentRoute==='/comment-ca-marche'){

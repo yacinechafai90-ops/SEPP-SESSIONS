@@ -572,13 +572,24 @@ home = function () {
         'سامسونج، لحياتك اليومية.'
       )}</h1>
 
+      <div class="promo-smartthings">
+        <img src="assets/smartthings-promo.png" alt="SmartThings" width="120" height="70">
+        <div>
+          <span>${L('Promotion SmartThings', 'عرض SmartThings')}</span>
+          <strong>${L(
+            `Achetez ${window.CATALOGUE?.remise_minimum || 3} produits et profitez d'une remise sur vos mensualités.`,
+            `اشترِ ${window.CATALOGUE?.remise_minimum || 3} منتجات واستفد من خصم على أقساطك الشهرية.`
+          )}</strong>
+        </div>
+      </div>
+
       <div class="hero-actions">
         <a class="button hero-cta-catalogue" href="#/catalogue">
           ${L('Découvrir le catalogue', 'اكتشاف الكتالوج')} →
         </a>
 
-        <a class="button secondary" href="#/smarthings">
-          ${L('Découvrir SmartThings', 'اكتشاف SmartThings')} ↗
+        <a class="button hero-cta-process" href="#/comment-ca-marche">
+          ${L('Comment ça marche', 'كيفية الشراء')}
         </a>
       </div>
     </div>
@@ -632,128 +643,58 @@ function artCrop(source, x, y, w, h, iw = 499, ih = 881) {
 }
 
 function smartthings() {
-  const items = [
-    [
-      '1. Connectez-vous en toute simplicité',
-      'Connectez vos appareils et gérez votre consommation.',
-      13, 465, 228, 152
-    ],
-    [
-      'Votre famille vs vos familles',
-      'Pour toute la famille.',
-      249, 465, 228, 152
-    ],
-    [
-      '3. Gérez votre domicile en 3D',
-      'Gérez vos appareils depuis votre plan 3D.',
-      13, 673, 228, 151
-    ],
-    [
-      'Contrôlez vos appareils',
-      'Votre télécommande, directement dans SmartThings.',
-      249, 673, 228, 151
-    ]
+  // Page SmartThings : photos bout à bout (ordre de la page). L'en-tête et les textes des photos restent en français.
+  const T = (fr, ar) => L(fr, ar);
+  const photos = [
+    { src: 'st-top.webp', id: 'st-top', alt: "SmartThings. Découvrez l'application" },
+    { src: 'st-insight.webp', id: 'st-insight', alt: 'Conseils pour améliorer votre quotidien' },
+    { src: 'st-connect.webp', id: 'st-connect', alt: 'Connectez-vous facilement' },
+    { src: 'st-control.webp', id: 'st-control', alt: 'Gérez votre domicile en 3D et contrôlez vos appareils' },
+    { src: 'st-routines.webp', id: 'st-routines', alt: 'Simplifiez vos tâches quotidiennes' },
+    { src: 'st-instaurez.webp', id: 'st-instaurez', alt: 'Instaurez de nouvelles routines' },
+    { src: 'st-share.webp', id: 'st-share', alt: 'Partagez vos routines qui sont utiles' },
+    { src: 'st-hub.webp', id: 'st-hub', alt: 'SmartThings Hub intégré' },
+    { src: 'st-badges.webp', id: 'st-badges', alt: 'Works with SmartThings, Matter, Home Connectivity Alliance' },
+    { src: 'st-knox.webp', id: 'st-knox', alt: 'Votre vie privée. Sécurisée.' }
+  ];
+  // Icônes cliquables posées sur l'en-tête (1887 px de large) : centre x en pourcentage.
+  const icones = [
+    { nom: 'Home Insight', x: 25.1, cible: 'st-insight' },
+    { nom: 'Easy Control', x: 37.6, cible: 'st-connect' },
+    { nom: T('Les routines', 'الروتينات'), x: 50.0, cible: 'st-routines' },
+    { nom: T('L’écosystème', 'النظام البيئي'), x: 62.5, cible: 'st-hub' },
+    { nom: T('Sécurité', 'الأمان'), x: 74.9, cible: 'st-knox' }
   ];
 
   $('#main').innerHTML = `
-    <section class="wrap smart-page">
-      <span class="eyebrow">SMARTTHINGS</span>
-
-      <h1>${L(
-        "SmartThings. Découvrez l'application",
-        'SmartThings. اكتشف التطبيق'
-      )}</h1>
-
-      <p class="smart-subtitle">${L(
-        'Simplifiez-vous la vie avec SmartThings',
-        'بسّط حياتك مع SmartThings'
-      )}</p>
-
-      <nav class="smart-tabs" aria-label="SmartThings">
-        ${[
-          ['Home Insight', 'insight', 'info'],
-          ['Easy Control', 'connected', 'wallet'],
-          ['Les routines', 'connected', 'calendar'],
-          ["L’écosystème", 'connected', 'package'],
-          ['Sécurité', 'connected', 'shield']
-        ].map(([name, id, icon]) => `
-          <a href="#${id}" data-scroll="${id}">
-            <span>${ico(icon)}</span>${name}
-          </a>
+    <section class="smart-page-full" dir="${T('ltr', 'rtl')}" lang="${lang}">
+      <div class="smart-full st-photos">
+        ${photos.map((photo, index) => `
+          <div id="${photo.id}" class="st-photo">
+            <img src="assets/smartthings/${photo.src}" alt="${photo.alt}" loading="${index === 0 ? 'eager' : 'lazy'}">
+            ${index === 0 ? icones.map((icone) => `
+              <button type="button" class="smart-hot" data-cible="#${icone.cible}"
+                style="left:${icone.x - 5.5}%;top:48%;width:11%;height:22%"
+                aria-label="${icone.nom}" title="${icone.nom}"></button>
+            `).join('') : ''}
+          </div>
         `).join('')}
-      </nav>
-
-      <section id="insight">
-        <h2>${L(
-          'Conseils pour améliorer votre quotidien',
-          'نصائح لتحسين حياتك اليومية'
-        )}</h2>
-
-        <p>${L(
-          'Home Insight vous donne des recommandations, gère les appareils 24 heures sur 24 et 7 jours sur 7¹.',
-          'يقدم Home Insight توصيات ويدير الأجهزة على مدار الساعة.'
-        )}</p>
-
-        ${artCrop('assets/smart-insight.png', 33, 370, 962, 426, 1029, 818)}
-      </section>
-
-      <section id="connected">
-        <h2>${L('Connectez-vous facilement', 'اتصل بسهولة')}</h2>
-
-        <div class="smart-grid">
-          ${items.map(([title, desc, x, y, w, h], i) => `
-            <article>
-              ${artCrop('assets/smart-reference.png', x, y, w, h)}
-              <h3>${esc(title)}</h3>
-              <p>${esc(desc)}</p>
-
-              <button class="smart-expand" data-smart="${i}">
-                ${L('Agrandir le visuel', 'تكبير الصورة')} ↗
-              </button>
-            </article>
-          `).join('')}
-        </div>
-      </section>
-
-      <dialog id="smart-dialog">
-        <button class="dialog-close"
-          aria-label="${L('Fermer', 'إغلاق')}">×</button>
-        <div id="smart-dialog-content"></div>
-      </dialog>
+      </div>
+      <div class="st-cta">
+        <a class="button" href="https://www.samsung.com/fr/smartthings/" target="_blank" rel="noopener noreferrer">${T('En savoir plus ↗', 'اعرف المزيد ↗')}</a>
+      </div>
     </section>
   `;
 
-  document.querySelectorAll('[data-scroll]').forEach(a => {
-    a.onclick = e => {
-      e.preventDefault();
-
-      document.getElementById(a.dataset.scroll).scrollIntoView({
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
-          ? 'auto'
-          : 'smooth'
+  const reduit = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.querySelectorAll('[data-cible]').forEach((bouton) => {
+    bouton.onclick = () => {
+      document.querySelector(bouton.dataset.cible).scrollIntoView({
+        behavior: reduit ? 'auto' : 'smooth',
+        block: 'start'
       });
     };
   });
-
-  document.querySelectorAll('[data-smart]').forEach(b => {
-    b.onclick = () => {
-      const [title, desc, x, y, w, h] = items[Number(b.dataset.smart)];
-
-      $('#smart-dialog-content').innerHTML =
-        artCrop('assets/smart-reference.png', x, y, w, h) +
-        `<h2>${esc(title)}</h2>`;
-
-      $('#smart-dialog').showModal();
-    };
-  });
-
-  $('.dialog-close').onclick = () => $('#smart-dialog').close();
-
-  $('#smart-dialog').onclick = e => {
-    if (e.target === $('#smart-dialog')) {
-      $('#smart-dialog').close();
-    }
-  };
 }
 
 /* Catalogue enhancements: subcategories, bucket totals, simulator and contact footer. */
@@ -1532,11 +1473,11 @@ home = function () {
     `
       <button type="button"
         class="tv-carousel-arrow tv-carousel-prev"
-        aria-label="Image précédente">‹</button>
+        aria-label="Image précédente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></button>
 
       <button type="button"
         class="tv-carousel-arrow tv-carousel-next"
-        aria-label="Image suivante">›</button>
+        aria-label="Image suivante"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     `
   );
 

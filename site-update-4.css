@@ -48,6 +48,26 @@ a.button.hero-cta-catalogue{
 }
 a.button.hero-cta-catalogue:hover{filter:brightness(1.12);box-shadow:0 14px 34px #3d5afe99}
 
+/* Annonce promotion SmartThings sur l'accueil : carte blanche sous le titre. */
+.promo-smartthings{position:relative;overflow:hidden;display:flex;align-items:center;gap:26px;background:radial-gradient(circle at 12% 50%,#2aa6d933,transparent 55%),linear-gradient(120deg,#ffffff,#eaf6fc 60%,#d7f0fa);color:#071332;border-radius:28px;padding:26px 34px;max-width:760px;margin:0 0 30px;box-shadow:0 0 0 2px #2aa6d9,0 0 0 6px #1d6fb833,0 22px 50px #2aa6d966;animation:promo-pulse 2.4s ease-in-out infinite}
+.promo-smartthings:before{content:"";position:absolute;top:0;bottom:0;width:45%;left:-60%;background:linear-gradient(100deg,transparent,#ffffffd9,transparent);transform:skewX(-20deg);animation:promo-shine 3.2s ease-in-out infinite;pointer-events:none}
+/* Logo fondu dans la carte : le fond blanc disparait (multiply), sans cadre. */
+.promo-smartthings img{position:relative;flex-shrink:0;width:170px;height:auto;object-fit:contain;filter:drop-shadow(0 0 14px #2aa6d966)}
+.promo-smartthings>div{position:relative}
+.promo-smartthings span{display:inline-block;font-size:13px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#fff;background:linear-gradient(90deg,#1d6fb8,#2aa6d9);border-radius:999px;padding:6px 14px;box-shadow:0 6px 16px #1d6fb866}
+.promo-smartthings strong{display:block;font-size:clamp(22px,2.6vw,30px);line-height:1.25;margin-top:12px;font-weight:800;letter-spacing:-.3px;color:#14a050}
+@keyframes promo-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.02)}}
+@keyframes promo-shine{0%{left:-60%}60%,100%{left:130%}}
+@media(max-width:600px){.promo-smartthings{flex-direction:column;text-align:center;padding:20px 18px;border-radius:22px}.promo-smartthings img{width:130px}.promo-smartthings strong{font-size:22px}}
+@media(prefers-reduced-motion:reduce){.promo-smartthings,.promo-smartthings:before{animation:none}}
+
+/* Bouton « Comment ça marche » sur l'accueil : blanc, bien visible sur la bannière. */
+a.button.hero-cta-process{
+  background:#fff;color:#1428a0;border:1px solid #fff;font-weight:700;
+  box-shadow:0 10px 26px #00000059;
+}
+a.button.hero-cta-process:hover{background:#eef1ff;box-shadow:0 14px 34px #00000073}
+
 /* Comparatif : choix des produits par liste déroulante. */
 .cmp-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
 .cmp-choice{display:grid;gap:6px;font-size:13px;font-weight:700;min-width:0}
@@ -72,3 +92,32 @@ a.button.hero-cta-catalogue:hover{filter:brightness(1.12);box-shadow:0 14px 34px
 .cmp-monthly strong{font-size:22px;color:#1428a0;line-height:1.1}
 .cmp-monthly small{color:#4b5575;font-size:12px}
 @media(max-width:650px){.cmp-choices{grid-template-columns:1fr}}
+
+/* Page SmartThings : visuels pleine largeur, sections centrées. */
+.smart-page{text-align:center;padding-block:40px 60px}
+.smart-page h1{font-size:clamp(30px,4.6vw,46px);letter-spacing:-1px;margin:8px 0 10px}
+.smart-subtitle{font-size:17px;color:#444;margin:0 0 28px}
+.smart-block{margin:56px auto 0;max-width:1100px}
+.smart-block h2{font-size:clamp(24px,3.2vw,34px);letter-spacing:-.5px;margin:0 0 12px}
+.smart-block p{font-size:16px;color:#444;max-width:760px;margin:0 auto 22px;line-height:1.6}
+.smart-shot{display:block;width:100%;height:auto;margin:0 auto;border-radius:20px}
+.smart-dark{background:#000;color:#fff;border-radius:28px;padding:48px 24px 40px}
+.smart-dark h2{color:#fff}
+.smart-dark p{color:#ddd}
+.smart-cta{margin-top:56px}
+
+
+/* Page SmartThings : capture unique avec zones cliquables. */
+.smart-page-full{padding:0}
+.smart-full{position:relative;width:100%;margin:0}
+.smart-full img{display:block;width:100%;height:auto}
+.smart-hot{position:absolute;background:transparent;border:0;border-radius:12px;cursor:pointer;padding:0}
+.smart-hot:hover,.smart-hot:focus-visible{background:#1428a01f;outline:2px solid #1428a0;outline-offset:2px}
+
+/* Page SmartThings : en-tête et photos bout à bout (FR / AR). */
+.st-head{text-align:center;padding:40px 16px 22px}
+.st-head h1{font-size:clamp(30px,4.6vw,46px);letter-spacing:-1px;margin:0 0 10px}
+.st-head p{font-size:17px;color:#444;margin:0}
+.st-photo{position:relative;scroll-margin-top:90px}
+.st-photo img{display:block;width:100%;height:auto}
+.st-cta{text-align:center;padding:28px 0 40px}

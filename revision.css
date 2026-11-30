@@ -27,5 +27,6 @@
 .tv-carousel-arrow{position:absolute;z-index:3;top:50%;transform:translateY(-50%);width:52px;height:52px;border:1px solid #ffffff8a;border-radius:50%;background:#080808a8;color:#fff;font:400 42px/1 Arial,sans-serif;display:grid;place-items:center;cursor:pointer;transition:background .2s,transform .2s}
 .tv-carousel-arrow:hover{background:#1428a0;transform:translateY(-50%) scale(1.06)}
 .tv-carousel-arrow:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.tv-carousel-arrow svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;display:block}
 .tv-carousel-prev{left:22px}.tv-carousel-next{right:22px}
 @media(max-width:600px){.tv-carousel-arrow{width:40px;height:40px;font-size:32px}.tv-carousel-prev{left:10px}.tv-carousel-next{right:10px}.tv-carousel-controls{bottom:8px}}
