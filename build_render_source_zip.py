@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 OUTPUT=ROOT/'SEPP-sessions-Render-source.zip'
 BACKEND={'server.py','admin.py','acces_utilisateurs.py','gestion_sessions.py',
-         'session_templates.py','wsgi.py','render.yaml','requirements-cloud.txt',
+         'session_templates.py','wsgi.py','railway.yaml','requirements-cloud.txt',
          'DEPLOY-SEPP-SESSIONS.md','generate_admin_hash.py',
          'export_sepp_database.ps1','restore_sepp_database.ps1',
          'build_netlify_sessions_zip.py','.gitignore'}

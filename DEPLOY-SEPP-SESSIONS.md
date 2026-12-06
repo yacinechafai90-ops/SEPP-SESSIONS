@@ -19,7 +19,7 @@ data. Keep it private and do not add it to Git or the Netlify ZIP.
 Extract `SEPP-sessions-Render-source.zip` into a private Git repository. That
 archive includes the required source files, `session-defaults/`, and `assets/`.
 Do not include `*.dump`, `admin-acces.json`, `publication-acces.json`, `.env`,
-or generated ZIP files. Render reads `render.yaml` to create the Flask web
+or generated ZIP files. Render (or the platform in use) reads `railway.yaml` to create the Flask web
 service and managed PostgreSQL database.
 Review the service and database plans shown by Render before confirming the
 Blueprint; this file does not choose a paid plan for you.
