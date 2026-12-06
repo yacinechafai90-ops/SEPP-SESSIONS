@@ -20,8 +20,31 @@ const catNames={
   'Micro-ondes':'أفران ميكروويف'
 };
 
-// Catégories du filtre : les catégories connues, puis toute nouvelle catégorie ou type présent dans le catalogue.
-const categories=[...new Set([...Object.keys(catNames),...((window.CATALOGUE&&window.CATALOGUE.products)||[]).map(p=>p.category).filter(Boolean)])];
+// La base contient des variantes d'écriture pour une même famille (« TV », « Lave-Linge », « Refrigirateur », « Micro-Ondes »…).
+// On les ramène à un nom unique, ce qui évite les doublons dans les filtres et les listes.
+const categorieCanonique=valeur=>{
+  const cle=String(valeur??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z]/g,'');
+  const familles={
+    tv:'Téléviseurs',
+    television:'Téléviseurs',
+    televiseur:'Téléviseurs',
+    televiseurs:'Téléviseurs',
+    climatiseur:'Climatiseurs',
+    climatiseurs:'Climatiseurs',
+    refrigirateur:'Réfrigérateurs',
+    refrigerateur:'Réfrigérateurs',
+    refrigerateurs:'Réfrigérateurs',
+    lavelinge:'Lave-linge',
+    aspirateur:'Aspirateurs',
+    aspirateurs:'Aspirateurs',
+    microondes:'Micro-ondes'
+  };
+  return familles[cle]||String(valeur??'').trim();
+};
+products.forEach(p=>{p.category=categorieCanonique(p.category);});
+
+// Catégories du filtre : les catégories connues, puis toute nouvelle catégorie présente dans le catalogue (sans doublon).
+const categories=[...new Set([...Object.keys(catNames),...products.map(p=>p.category).filter(Boolean)])];
 const cat=c=>lang==='ar'?catNames[c]||c:c;
 
 // Prix affichés sans centimes : « 174 000 DA ».
@@ -650,7 +673,8 @@ function home(){
     'AR60F18C1TW2DZ',
     'WW80TA046AX',
     'RT59K6231S8'
-  ].map(r=>products.find(p=>p.reference===r));
+  ].map(r=>products.find(p=>p.reference===r)).filter(Boolean);
+  // Une référence mise en veille ou supprimée dans la base ne doit pas empêcher l'affichage de l'accueil (bannières comprises).
 
   $('#main').innerHTML=
     hero(
