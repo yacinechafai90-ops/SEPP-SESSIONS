@@ -333,15 +333,16 @@ async function supprimerProduits(trs){
  if(!confirm('Supprimer '+trs.length+' produit(s) de '+scopeText()+' ? Cette action est définitive.'))return;
  const refs=trs.filter(tr=>tr.dataset.nouveau!=='1').map(tr=>tr.querySelector('input[data-col="REFERENCE "]').value.trim());
  trs.filter(tr=>tr.dataset.nouveau==='1').forEach(tr=>tr.remove());
- let supprimes=0;
- try{
-  for(const ref of refs){
-   await api('sessions/'+uid()+'/products/'+encodeURIComponent(ref),'DELETE');
-   supprimes++;
-  }
-  notice(trs.length+' produit(s) supprimé(s) pour '+scopeText()+'.');
- }catch(error){notice(error.message+' ('+supprimes+' supprimé(s) avant l’erreur.)',true)}
- await chargerTableau();
+ // Envois en parallèle (et non un par un) ; chaque ligne réussie disparaît tout de suite de l'écran.
+ const existants=trs.filter(tr=>tr.dataset.nouveau!=='1');
+ const resultats=await Promise.allSettled(refs.map(ref=>api('sessions/'+uid()+'/products/'+encodeURIComponent(ref),'DELETE')));
+ existants.forEach((tr,i)=>{if(resultats[i].status==='fulfilled')tr.remove()});
+ majRangs();majBarreTableau();appliquerFiltres();
+ const echecs=resultats.filter(r=>r.status==='rejected');
+ if(echecs.length){
+  notice(echecs[0].reason.message+' ('+echecs.length+' produit(s) non supprimé(s).)',true);
+  await chargerTableau();
+ }else notice(trs.length+' produit(s) supprimé(s) pour '+scopeText()+'.');
 }
 $('tableau-supprimer').onclick=()=>supprimerProduits(selectionnees());
 $('grille').addEventListener('click',e=>{const b=e.target.closest('.supprimer-ligne');if(b)supprimerProduits([b.closest('tr')])});

@@ -637,9 +637,13 @@ async function supprimer(ligne) {
   try {
     const r = await api('DELETE', 't/' + table.nom, { cle });
     suites(r, 'Supprimé du site. La ligne reste dans la base (statut « supprimé »).');
-    await recharger();
+    // Mise à jour immédiate de la liste (sans attendre un rechargement complet).
+    if (table.statut) ligne[table.statut] = 'supprimé';
+    else lignes = lignes.filter((l) => l !== ligne);
+    afficher();
   } catch (e) {
     bandeau(e.message, 'err');
+    await recharger();
   }
 }
 

@@ -1141,4 +1141,5 @@ def installer(app, srv):
                     f"{curseur.rowcount} ligne(s) correspondent à « {valeur} » : "
                     "suppression annulée."
                 )
-        return reponse_ok()
+        # Pas de relecture de tout le catalogue ici : la suppression est immédiate.
+        return jsonify({"ok": True, "avertissement": None})
