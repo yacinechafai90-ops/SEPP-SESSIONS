@@ -14,40 +14,47 @@
 
 <main class="page">
 
-  <!-- Choix de la session -->
-  <section class="card session-bar">
+  <!-- Carte unique : session affichée et cibles des modifications -->
+  <section class="card session-bar" id="session-card">
     <div class="session-picker">
-      <label for="session-select">Session</label>
+      <label for="session-select">Session affichée</label>
       <select id="session-select"><option value="">Sélectionner une session</option></select>
       <div class="session-actions">
         <button id="add-session" class="primary" type="button">+ Nouvelle session</button>
-        <button id="edit-session" class="icon" title="Modifier la session" aria-label="Modifier la session" disabled>✎</button>
-        <button id="toggle-session" class="icon" title="Désactiver la session" aria-label="Désactiver la session" disabled>⏻</button>
-        <button id="delete-session" class="icon danger" title="Supprimer la session" aria-label="Supprimer la session" disabled>🗑</button>
+        <button id="edit-session" class="secondary" type="button" disabled>Renommer</button>
+        <button id="toggle-session" class="secondary" type="button" disabled>Désactiver</button>
+        <button id="delete-session" class="secondary danger" type="button" disabled>Supprimer</button>
       </div>
     </div>
     <p id="session-state" class="muted">Sélectionnez une session pour voir ses données.</p>
+
+    <fieldset class="scope-choice">
+      <legend>Cibles des modifications</legend>
+      <div class="scope-modes" role="radiogroup" aria-label="Cibles des modifications">
+        <label><input type="radio" name="change-scope" value="selected" checked> Session unique</label>
+        <label><input type="radio" name="change-scope" value="chosen"> Groupe de sessions</label>
+        <label><input type="radio" name="change-scope" value="all"> Toutes les sessions</label>
+      </div>
+      <p id="scope-warning" class="badge-warn" hidden>Attention : les modifications s'appliqueront à toutes les sessions existantes.</p>
+      <div id="groupe-zone" hidden>
+        <div id="groupe-chips" class="chips" aria-live="polite"></div>
+        <details class="groupe-picker">
+          <summary>Sélectionner des sessions...</summary>
+          <div class="groupe-actions">
+            <button type="button" id="groupe-tout" class="secondary">Tout sélectionner</button>
+            <button type="button" id="groupe-vider" class="secondary">Vider la sélection</button>
+          </div>
+          <div id="cibles-list" style="max-height:260px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 16px"></div>
+        </details>
+      </div>
+    </fieldset>
   </section>
 
   <section id="workspace" hidden>
-
-    <!-- Portée des modifications -->
-    <fieldset class="scope-choice">
-      <legend>Appliquer les modifications</legend>
-      <label><input type="radio" name="change-scope" value="selected" checked> À la session sélectionnée</label>
-      <label><input type="radio" name="change-scope" value="chosen"> Aux sessions choisies</label>
-      <label><input type="radio" name="change-scope" value="all"> À toutes les sessions existantes</label>
-      <p class="muted">Les bannières d'accueil ne concernent que la session sélectionnée.</p>
-    </fieldset>
-
-    <!-- Sessions à modifier (sous « Appliquer les modifications ») -->
-    <section class="card panel" id="cibles-section">
-      <div class="heading">
-        <div><h2>Sessions à modifier</h2><p class="muted">Cochez les sessions clients concernées quand « Aux sessions choisies » est sélectionné.</p></div>
-        <span class="muted">Sélectionnées : <strong id="cibles-count">0</strong></span>
-      </div>
-      <div id="cibles-list" style="max-height:260px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 16px"></div>
-    </section>
+    <div class="save-bar">
+      <p id="banner-lock" class="badge-warn" hidden>Les bannières ne s'appliquent qu'à une seule session à la fois : portée verrouillée sur « Session unique ».</p>
+      <button id="save-cta" class="primary" type="button">Enregistrer (Session unique)</button>
+    </div>
 
     <!-- Onglets -->
     <nav class="tabs" aria-label="Données de la session">

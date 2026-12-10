@@ -61,6 +61,7 @@ function render(){
  document.querySelectorAll('input[name=formule]').forEach(c=>c.checked=autorisees.includes(c.value));
  for(const months of [6,12,18,24])$('discount-'+months).value=d.discount_rows?.rates?.[months+' Months']??d.discount?.[months]??'';
  $('discount-content').innerHTML='';
+ majPortee();
 }
 
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;render()});
@@ -84,6 +85,7 @@ $('account-form').onsubmit=async e=>{e.preventDefault();try{
 }catch(error){$('account-error').textContent=error.message}};
 $('toggle-session').onclick=async()=>{try{
  const user=state.detail.user;
+ if(user.actif&&!confirm('Désactiver cette session ? Le client ne pourra plus se connecter.'))return;
  await api('sessions/'+uid()+'/statut','POST',{actif:!user.actif});
  await users(uid());notice('État de la session modifié.');
 }catch(e){notice(e.message,true)}};
@@ -524,22 +526,62 @@ $('banner-form').onsubmit=async e=>{
 };
 
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
-/* Boîte « Sessions choisies » : une case par session client. */
+/* Groupe de sessions : cases, chips, actions et bouton d'enregistrement selon la portée. */
+function rendreChips(){
+ $('groupe-chips').innerHTML=[...cibles].map(id=>{
+  const u=state.users.find(x=>x.id===id);
+  return `<span class="chip">${esc(u?u.identifiant:id)}<button type="button" class="chip-x" data-retirer="${id}" aria-label="Retirer ${esc(u?u.identifiant:id)}">×</button></span>`;
+ }).join('')||'<span class="muted">Aucune session choisie.</span>';
+}
 function rendreCibles(){
  for(const id of [...cibles])if(!state.users.some(u=>u.id===id))cibles.delete(id);
  $('cibles-list').innerHTML=state.users.map(u=>`<label style="display:block;padding:3px 0"><input type="checkbox" class="cible-check" value="${u.id}" ${cibles.has(u.id)?'checked':''}> ${esc(u.identifiant)}${u.actif?'':' (suspendue)'}</label>`).join('')||'<p class="muted">Aucune session.</p>';
- $('cibles-count').textContent=cibles.size;
+ rendreChips();
+ majPortee();
 }
 $('cibles-list').addEventListener('change',e=>{
  const c=e.target.closest('.cible-check');if(!c)return;
  const id=Number(c.value);c.checked?cibles.add(id):cibles.delete(id);
- $('cibles-count').textContent=cibles.size;
+ rendreChips();majPortee();
 });
+$('groupe-chips').addEventListener('click',e=>{
+ const b=e.target.closest('[data-retirer]');if(!b)return;
+ cibles.delete(Number(b.dataset.retirer));rendreCibles();
+});
+$('groupe-tout').onclick=()=>{state.users.forEach(u=>cibles.add(u.id));rendreCibles()};
+$('groupe-vider').onclick=()=>{cibles.clear();rendreCibles()};
+// Bannières : portée verrouillée sur la session unique. Autres onglets : bouton selon la portée.
+function majPortee(){
+ const bannieres=state.tab==='banners';
+ if(bannieres){
+  document.querySelector('input[name="change-scope"][value="selected"]').checked=true;
+ }
+ document.querySelectorAll('input[name="change-scope"]').forEach(r=>{r.disabled=bannieres&&r.value!=='selected'});
+ const m=scope();
+ $('banner-lock').hidden=!bannieres;
+ $('groupe-zone').hidden=m!=='chosen';
+ $('scope-warning').hidden=m!=='all';
+ const n=cibles.size;
+ const libelle=m==='all'?'Toutes les sessions':m==='chosen'?(n?`Appliquer aux ${n} session${n>1?'s':''}`:'Aucune session choisie'):'Session unique';
+ const cta=$('save-cta');
+ cta.textContent=`Enregistrer (${libelle})`;
+ cta.disabled=m==='chosen'&&!n;
+ cta.hidden=!['products','discounts','offers'].includes(state.tab);
+}
+document.querySelectorAll('input[name="change-scope"]').forEach(r=>r.addEventListener('change',majPortee));
+$('save-cta').onclick=()=>{
+ if(state.tab==='products'){
+  if($('tableau-enregistrer').hidden){notice('Aucune modification à enregistrer.');return}
+  return enregistrerTableau();
+ }
+ if(state.tab==='discounts')return $('discount-form').requestSubmit();
+ if(state.tab==='offers')return $('formules-form').requestSubmit();
+};
 
 /* Identite de l'administrateur connecte et droits (super administrateur ou non). */
 let superAdmin=false;
 api('moi').then(m=>{
- $('whoami').textContent='Connecté : '+m.nom;
+ $('whoami').innerHTML='Connecté en tant que : <strong>'+esc(m.nom)+'</strong>'+(m.super?' <span class="badge-super">Super Admin</span>':'');
  superAdmin=m.super;
  $('administrateurs').hidden=!m.super;
  if(m.super)chargerAdministrateurs().catch(e=>notice(e.message,true));
