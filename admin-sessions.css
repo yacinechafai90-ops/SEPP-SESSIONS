@@ -170,3 +170,8 @@ dialog::backdrop{background:#0a1220a0}
 
 .groupe-filtres{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .groupe-filtres input{flex:1;min-width:200px}
+
+/* Validation de la sélection des sessions à modifier */
+.valide{display:inline-block;margin:6px 0;padding:6px 10px;border-radius:8px;background:var(--vert-fond);color:var(--vert);font-size:14px;font-weight:600}
+.cible{display:block;padding:3px 6px;border-radius:6px}
+.cible.coche{background:var(--vert-fond);color:var(--vert);font-weight:600}

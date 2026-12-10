@@ -549,6 +549,9 @@ $('banner-form').onsubmit=async e=>{
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 /* Groupe de sessions : cases, chips, actions et bouton d'enregistrement selon la portée. */
 function rendreChips(){
+ const n=cibles.size,v=$('cibles-valide');
+ v.hidden=!n;
+ v.textContent=`✓ ${n} session${n>1?'s':''} sélectionnée${n>1?'s':''} : les modifications s'appliqueront à ${n>1?'ces sessions':'cette session'}.`;
  $('groupe-chips').innerHTML=[...cibles].map(id=>{
   const u=state.users.find(x=>x.id===id);
   return `<span class="chip">${esc(u?u.identifiant:id)}<button type="button" class="chip-x" data-retirer="${id}" aria-label="Retirer ${esc(u?u.identifiant:id)}">×</button></span>`;
@@ -572,7 +575,7 @@ function sessionsFiltrees(){
 function rendreCibles(){
  for(const id of [...cibles])if(!state.users.some(u=>u.id===id))cibles.delete(id);
  const visibles=sessionsFiltrees();
- $('cibles-list').innerHTML=visibles.map(u=>`<label style="display:block;padding:3px 0"><input type="checkbox" class="cible-check" value="${u.id}" ${cibles.has(u.id)?'checked':''}> ${esc(u.identifiant)}${u.actif?'':' (suspendue)'}</label>`).join('')||'<p class="muted">Aucune session ne correspond.</p>';
+ $('cibles-list').innerHTML=visibles.map(u=>`<label class="cible${cibles.has(u.id)?' coche':''}"><input type="checkbox" class="cible-check" value="${u.id}" ${cibles.has(u.id)?'checked':''}> ${esc(u.identifiant)}${u.actif?'':' (suspendue)'}</label>`).join('')||'<p class="muted">Aucune session ne correspond.</p>';
  rendreChips();
  majPortee();
 }
@@ -581,6 +584,7 @@ $('cibles-tri').onchange=rendreCibles;
 $('cibles-list').addEventListener('change',e=>{
  const c=e.target.closest('.cible-check');if(!c)return;
  const id=Number(c.value);c.checked?cibles.add(id):cibles.delete(id);
+ c.closest('.cible').classList.toggle('coche',c.checked);
  rendreChips();majPortee();
 });
 $('groupe-chips').addEventListener('click',e=>{
