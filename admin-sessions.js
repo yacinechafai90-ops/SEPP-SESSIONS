@@ -544,6 +544,7 @@ function rendreClients(){
  const n=selection.size;
  $('bulk-bar').hidden=!n;
  $('bulk-count').textContent=`${n} session${n>1?'s':''} sélectionnée${n>1?'s':''}`;
+ $('sel-modifier').textContent=n===1?'Modifier la session':'Modifier les sessions';
 }
 $('clients-filter').oninput=rendreClients;
 $('clients-all').onchange=e=>{clientsVisibles().forEach(u=>e.target.checked?selection.add(u.id):selection.delete(u.id));rendreClients()};
@@ -551,17 +552,54 @@ $('clients-rows').addEventListener('change',e=>{
  const c=e.target.closest('.client-check');if(!c)return;
  const id=Number(c.dataset.uid);c.checked?selection.add(id):selection.delete(id);rendreClients();
 });
+/* Vues : liste des sessions (par défaut) ou édition d'une session. */
+function ouvrirEdition(id){
+ $('session-select').value=String(id);
+ $('vue-liste').hidden=true;
+ $('vue-edition').hidden=false;
+ window.scrollTo(0,0);
+ details().catch(err=>notice(err.message,true));
+}
+function retourListe(){
+ $('vue-edition').hidden=true;
+ $('vue-liste').hidden=false;
+ users(String(uid()||'')).catch(err=>notice(err.message,true));
+}
+$('retour-liste').onclick=retourListe;
 $('clients-rows').addEventListener('click',e=>{
  const b=e.target.closest('.client-open');if(!b)return;
- $('session-select').value=b.dataset.uid;
- details().catch(err=>notice(err.message,true));
- $('workspace').scrollIntoView({behavior:'smooth',block:'start'});
+ ouvrirEdition(b.dataset.uid);
 });
 $('bulk-clear').onclick=()=>{selection.clear();rendreClients()};
-$('bulk-edit').onclick=()=>{
+$('sel-modifier').onclick=()=>{
+ if(selection.size===1)return ouvrirEdition([...selection][0]);
  $('bulk-form').reset();$('bulk-error').textContent='';
- $('bulk-titre').textContent=`Modifier ${selection.size} session${selection.size>1?'s':''}`;
+ $('bulk-titre').textContent=`Modifier ${selection.size} sessions`;
  $('bulk-dialog').showModal();
+};
+async function changerStatutSelection(actif){
+ if(!selection.size)return;
+ const n=selection.size;
+ if(!confirm(`${actif?'Activer':'Suspendre'} ${n} session${n>1?'s':''} ?`))return;
+ try{
+  const resultat=await api('sessions/bulk','POST',{ids:[...selection],champs:{actif}});
+  selection.clear();
+  await users(String(uid()||''));
+  notice(`${resultat.modifies} session(s) ${actif?'activée(s)':'suspendue(s)'}.`);
+ }catch(error){notice(error.message,true)}
+}
+$('sel-activer').onclick=()=>changerStatutSelection(true);
+$('sel-suspendre').onclick=()=>changerStatutSelection(false);
+$('sel-supprimer').onclick=async()=>{
+ if(!selection.size)return;
+ const n=selection.size;
+ if(!confirm(`Supprimer définitivement ${n} session${n>1?'s':''} et toutes leurs données ? Cette action est irréversible.`))return;
+ try{
+  const resultat=await api('sessions/bulk-delete','POST',{ids:[...selection]});
+  selection.clear();
+  await users('');
+  notice(`${resultat.supprimees} session(s) supprimée(s).`);
+ }catch(error){notice(error.message,true)}
 };
 $('bulk-form').onsubmit=async e=>{
  e.preventDefault();

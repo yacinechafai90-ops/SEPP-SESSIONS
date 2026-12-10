@@ -203,6 +203,27 @@ def installer(app, srv):
             return jsonify(erreur='Modification groupée annulée : erreur de base de données. Aucune session modifiée.'), 500
         return jsonify(ok=True, modifies=modifies, ids=ids)
 
+    @app.post('/admin/api/sessions/bulk-delete')
+    def supprimer_sessions_en_masse():
+        """Supprime plusieurs sessions dans une seule transaction. Corps : {"ids": [...]}."""
+        data = request.get_json(silent=True) or {}
+        ids = data.get('ids')
+        if not isinstance(ids, list) or not ids or len(ids) > 1000 or any(type(i) is not int for i in ids):
+            return jsonify(erreur='Sélection invalide.'), 400
+        ids = sorted(set(ids))
+        try:
+            with connexion() as cn:
+                existants = {r['id'] for r in cn.execute('SELECT id FROM public.utilisateurs_catalogue WHERE id = ANY(%s)', (ids,)).fetchall()}
+                manquants = [i for i in ids if i not in existants]
+                if manquants:
+                    return jsonify(erreur=f"Session(s) introuvable(s) : {', '.join(map(str, manquants))}. Aucune suppression faite."), 404
+                curseur = cn.execute('DELETE FROM public.utilisateurs_catalogue WHERE id = ANY(%s)', (ids,))
+                supprimees = curseur.rowcount
+        except Exception as exc:
+            print(f"[admin] Suppression groupée annulée : {exc}", flush=True)
+            return jsonify(erreur='Suppression groupée annulée : erreur de base de données. Aucune session supprimée.'), 500
+        return jsonify(ok=True, supprimees=supprimees, ids=ids)
+
     @app.delete('/admin/api/sessions/<int:user_id>')
     def supprimer_session(user_id):
         with connexion() as cn:

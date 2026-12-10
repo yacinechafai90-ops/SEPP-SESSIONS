@@ -14,30 +14,22 @@
 
 <main class="page">
 
-  <!-- Choix de la session -->
-  <section class="card session-bar">
-    <div class="session-picker">
-      <label for="session-select">Session</label>
-      <select id="session-select"><option value="">Sélectionner une session</option></select>
-      <div class="session-actions">
-        <button id="add-session" class="primary" type="button">+ Nouvelle session</button>
-        <button id="edit-session" class="icon" title="Modifier la session" aria-label="Modifier la session" disabled>✎</button>
-        <button id="toggle-session" class="icon" title="Désactiver la session" aria-label="Désactiver la session" disabled>⏻</button>
-        <button id="delete-session" class="icon danger" title="Supprimer la session" aria-label="Supprimer la session" disabled>🗑</button>
-      </div>
-    </div>
-    <p id="session-state" class="muted">Sélectionnez une session pour voir ses données.</p>
-  </section>
-
-  <!-- Liste des sessions clients : sélection multiple et modification groupée -->
+  <!-- Vue 1 : sélection des sessions clients -->
+  <div id="vue-liste">
   <section id="clients" class="card panel">
-    <h2>Sessions clients</h2>
+    <div class="heading">
+      <div><h2>Sessions clients</h2><p class="muted">Sélectionnez une ou plusieurs sessions, puis choisissez l'action à appliquer. Cliquez sur un identifiant pour ouvrir la session.</p></div>
+      <button id="add-session" class="primary" type="button">+ Nouvelle session</button>
+    </div>
     <div class="form-row">
       <input id="clients-filter" type="search" placeholder="Rechercher un identifiant" autocomplete="off">
     </div>
     <div id="bulk-bar" class="bulk-bar" hidden>
       <strong id="bulk-count"></strong>
-      <button id="bulk-edit" type="button" class="primary">Bulk Edit</button>
+      <button id="sel-modifier" type="button" class="primary">Modifier</button>
+      <button id="sel-activer" type="button" class="secondary">Activer</button>
+      <button id="sel-suspendre" type="button" class="secondary">Suspendre</button>
+      <button id="sel-supprimer" type="button" class="secondary danger">Supprimer</button>
       <button id="bulk-clear" type="button" class="secondary">Effacer la sélection</button>
     </div>
     <table class="tableau-clients">
@@ -47,6 +39,25 @@
       </tr></thead>
       <tbody id="clients-rows"></tbody>
     </table>
+  </section>
+  </div>
+
+  <!-- Vue 2 : édition d'une session (affichée après ouverture) -->
+  <div id="vue-edition" hidden>
+  <p><button id="retour-liste" class="secondary" type="button">← Retour aux sessions clients</button></p>
+
+  <!-- Choix de la session -->
+  <section class="card session-bar">
+    <div class="session-picker">
+      <label for="session-select">Session</label>
+      <select id="session-select"><option value="">Sélectionner une session</option></select>
+      <div class="session-actions">
+        <button id="edit-session" class="icon" title="Modifier la session" aria-label="Modifier la session" disabled>✎</button>
+        <button id="toggle-session" class="icon" title="Désactiver la session" aria-label="Désactiver la session" disabled>⏻</button>
+        <button id="delete-session" class="icon danger" title="Supprimer la session" aria-label="Supprimer la session" disabled>🗑</button>
+      </div>
+    </div>
+    <p id="session-state" class="muted">Sélectionnez une session pour voir ses données.</p>
   </section>
 
   <section id="workspace" hidden>
@@ -229,6 +240,7 @@
     </section>
 
   </section>
+  </div>
 
   <!-- Visible uniquement pour le super administrateur (affichage gere par le script) -->
   <section id="administrateurs" class="card panel" hidden>
