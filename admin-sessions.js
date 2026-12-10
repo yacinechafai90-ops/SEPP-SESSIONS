@@ -575,7 +575,7 @@ function sessionsFiltrees(){
 function rendreCibles(){
  for(const id of [...cibles])if(!state.users.some(u=>u.id===id))cibles.delete(id);
  const visibles=sessionsFiltrees();
- $('cibles-list').innerHTML=visibles.map(u=>`<label class="cible${cibles.has(u.id)?' coche':''}"><input type="checkbox" class="cible-check" value="${u.id}" ${cibles.has(u.id)?'checked':''}> ${esc(u.identifiant)}${u.actif?'':' (suspendue)'}</label>`).join('')||'<p class="muted">Aucune session ne correspond.</p>';
+ $('cibles-list').innerHTML=visibles.map(u=>`<label class="cible${cibles.has(u.id)?' coche':''}"><input type="checkbox" class="cible-check" value="${u.id}" ${cibles.has(u.id)?'checked':''}><span class="cible-nom">${esc(u.identifiant)}</span>${u.actif?'':'<small class="cible-off">suspendue</small>'}</label>`).join('')||'<p class="muted">Aucune session ne correspond.</p>';
  rendreChips();
  majPortee();
 }

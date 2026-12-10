@@ -28,24 +28,35 @@
     </div>
     <p id="session-state" class="muted">Sélectionnez une session pour voir ses données.</p>
 
-    <fieldset class="scope-choice">
+    <fieldset class="scope">
       <legend>Cibles des modifications</legend>
-      <div class="scope-modes" role="radiogroup" aria-label="Cibles des modifications">
-        <label><input type="radio" name="change-scope" value="selected" checked> Session unique</label>
-        <label><input type="radio" name="change-scope" value="chosen"> Groupe de sessions</label>
-        <label><input type="radio" name="change-scope" value="all"> Toutes les sessions</label>
+      <div class="mode-grille" role="radiogroup" aria-label="Cibles des modifications">
+        <label class="mode">
+          <input type="radio" name="change-scope" value="selected" checked>
+          <span class="mode-icone" aria-hidden="true">◉</span>
+          <span class="mode-texte"><strong>Session unique</strong><small>La session affichée seulement</small></span>
+        </label>
+        <label class="mode">
+          <input type="radio" name="change-scope" value="chosen">
+          <span class="mode-icone" aria-hidden="true">▦</span>
+          <span class="mode-texte"><strong>Groupe de sessions</strong><small>Plusieurs sessions choisies</small></span>
+        </label>
+        <label class="mode">
+          <input type="radio" name="change-scope" value="all">
+          <span class="mode-icone" aria-hidden="true">★</span>
+          <span class="mode-texte"><strong>Toutes les sessions</strong><small>Toutes les sessions existantes</small></span>
+        </label>
       </div>
-      <p id="scope-warning" class="badge-warn" hidden>Attention : les modifications s'appliqueront à toutes les sessions existantes.</p>
+      <p id="scope-warning" class="alerte" hidden>⚠ Les modifications s'appliqueront à toutes les sessions existantes.</p>
       <div id="groupe-zone" hidden>
-        <div id="groupe-chips" class="chips" aria-live="polite"></div>
+        <div class="groupe-entete">
+          <span class="etiquette">Sessions ciblées</span>
+          <div id="groupe-chips" class="chips" aria-live="polite"></div>
+        </div>
         <p id="cibles-valide" class="valide" role="status" hidden></p>
         <details class="groupe-picker">
-          <summary>Sélectionner des sessions...</summary>
-          <div class="groupe-actions">
-            <button type="button" id="groupe-tout" class="secondary">Tout sélectionner</button>
-            <button type="button" id="groupe-vider" class="secondary">Vider la sélection</button>
-          </div>
-          <div class="groupe-filtres">
+          <summary>Choisir les sessions</summary>
+          <div class="groupe-barre">
             <input id="cibles-recherche" type="search" placeholder="Rechercher une session" autocomplete="off" aria-label="Rechercher une session">
             <select id="cibles-tri" aria-label="Trier les sessions">
               <option value="nom-asc">Nom (A → Z)</option>
@@ -54,8 +65,10 @@
               <option value="actives">Actives d'abord</option>
               <option value="recent">Modifiées récemment</option>
             </select>
+            <button type="button" id="groupe-tout" class="secondary">Tout sélectionner</button>
+            <button type="button" id="groupe-vider" class="secondary">Vider</button>
           </div>
-          <div id="cibles-list" style="max-height:260px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 16px"></div>
+          <div id="cibles-list" class="cibles-grille"></div>
         </details>
       </div>
     </fieldset>
