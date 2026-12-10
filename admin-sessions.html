@@ -14,44 +14,13 @@
 
 <main class="page">
 
-  <!-- Vue 1 : sélection des sessions clients -->
-  <div id="vue-liste">
-  <section id="clients" class="card panel">
-    <div class="heading">
-      <div><h2>Sessions clients</h2><p class="muted">Sélectionnez une ou plusieurs sessions, puis choisissez l'action à appliquer. Cliquez sur un identifiant pour ouvrir la session.</p></div>
-      <button id="add-session" class="primary" type="button">+ Nouvelle session</button>
-    </div>
-    <div class="form-row">
-      <input id="clients-filter" type="search" placeholder="Rechercher un identifiant" autocomplete="off">
-    </div>
-    <div id="bulk-bar" class="bulk-bar" hidden>
-      <strong id="bulk-count"></strong>
-      <button id="sel-modifier" type="button" class="primary">Modifier</button>
-      <button id="sel-activer" type="button" class="secondary">Activer</button>
-      <button id="sel-suspendre" type="button" class="secondary">Suspendre</button>
-      <button id="sel-supprimer" type="button" class="secondary danger">Supprimer</button>
-      <button id="bulk-clear" type="button" class="secondary">Effacer la sélection</button>
-    </div>
-    <table class="tableau-clients">
-      <thead><tr>
-        <th><input id="clients-all" type="checkbox" aria-label="Sélectionner toutes les sessions affichées"></th>
-        <th>Identifiant</th><th>Statut</th><th>Remise minimum</th><th>Magasins</th><th>Dernière modification</th>
-      </tr></thead>
-      <tbody id="clients-rows"></tbody>
-    </table>
-  </section>
-  </div>
-
-  <!-- Vue 2 : édition d'une session (affichée après ouverture) -->
-  <div id="vue-edition" hidden>
-  <p><button id="retour-liste" class="secondary" type="button">← Retour aux sessions clients</button></p>
-
   <!-- Choix de la session -->
   <section class="card session-bar">
     <div class="session-picker">
       <label for="session-select">Session</label>
       <select id="session-select"><option value="">Sélectionner une session</option></select>
       <div class="session-actions">
+        <button id="add-session" class="primary" type="button">+ Nouvelle session</button>
         <button id="edit-session" class="icon" title="Modifier la session" aria-label="Modifier la session" disabled>✎</button>
         <button id="toggle-session" class="icon" title="Désactiver la session" aria-label="Désactiver la session" disabled>⏻</button>
         <button id="delete-session" class="icon danger" title="Supprimer la session" aria-label="Supprimer la session" disabled>🗑</button>
@@ -65,18 +34,20 @@
     <!-- Portée des modifications -->
     <fieldset class="scope-choice">
       <legend>Appliquer les modifications</legend>
-      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
-        <label><input type="radio" name="change-scope" value="selected" checked> À la session sélectionnée</label>
-        <details id="cibles-box" class="cibles-box">
-          <summary>Sessions choisies : <span id="cibles-count">0</span></summary>
-          <p class="muted">Cochez autant de sessions clients que nécessaire. Ces sessions reçoivent les modifications si « Aux sessions choisies » est sélectionné.</p>
-          <div id="cibles-list" style="max-height:240px;overflow:auto"></div>
-        </details>
-      </div>
+      <label><input type="radio" name="change-scope" value="selected" checked> À la session sélectionnée</label>
       <label><input type="radio" name="change-scope" value="chosen"> Aux sessions choisies</label>
       <label><input type="radio" name="change-scope" value="all"> À toutes les sessions existantes</label>
       <p class="muted">Les bannières d'accueil ne concernent que la session sélectionnée.</p>
     </fieldset>
+
+    <!-- Sessions à modifier (sous « Appliquer les modifications ») -->
+    <section class="card panel" id="cibles-section">
+      <div class="heading">
+        <div><h2>Sessions à modifier</h2><p class="muted">Cochez les sessions clients concernées quand « Aux sessions choisies » est sélectionné.</p></div>
+        <span class="muted">Sélectionnées : <strong id="cibles-count">0</strong></span>
+      </div>
+      <div id="cibles-list" style="max-height:260px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 16px"></div>
+    </section>
 
     <!-- Onglets -->
     <nav class="tabs" aria-label="Données de la session">
@@ -248,7 +219,6 @@
     </section>
 
   </section>
-  </div>
 
   <!-- Visible uniquement pour le super administrateur (affichage gere par le script) -->
   <section id="administrateurs" class="card panel" hidden>
@@ -266,20 +236,6 @@
 </main>
 
 <!-- Boîtes de dialogue -->
-<dialog id="bulk-dialog"><form id="bulk-form" class="dialog-form">
-  <h2 id="bulk-titre">Modifier les sessions</h2>
-  <p class="muted">Seuls les champs remplis sont modifiés, pour les sessions sélectionnées.</p>
-  <label>Statut
-    <select id="bulk-actif"><option value="">Ne pas modifier</option><option value="1">Activer</option><option value="0">Désactiver</option></select>
-  </label>
-  <label>Remise minimum (%)<input id="bulk-remise" type="number" min="0" max="99" step="1" placeholder="Ne pas modifier"></label>
-  <label>Magasins
-    <select id="bulk-brandshops"><option value="">Ne pas modifier</option><option value="1">Tous les magasins</option><option value="0">Sélection manuelle</option></select>
-  </label>
-  <p id="bulk-error" role="alert"></p>
-  <div class="dialog-actions"><button type="button" data-close="bulk-dialog">Annuler</button><button class="primary">Appliquer</button></div>
-</form></dialog>
-
 <dialog id="account-dialog"><form id="account-form" class="dialog-form">
   <h2 id="account-title">Ajouter une session</h2>
   <label>Identifiant<input id="account-name" required minlength="3" maxlength="80" autocomplete="off"></label>

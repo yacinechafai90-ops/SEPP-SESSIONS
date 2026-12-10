@@ -31,7 +31,6 @@ async function users(preferred){
  const current=preferred??$('session-select').value;
  $('session-select').innerHTML='<option value="">Sélectionner une session</option>'+state.users.map(u=>`<option value="${u.id}">${esc(u.identifiant)}${u.actif?'':' (désactivée)'}</option>`).join('');
  $('session-select').value=String(current);
- rendreClients();
  rendreCibles();
  await details();
 }
@@ -525,8 +524,6 @@ $('banner-form').onsubmit=async e=>{
 };
 
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
-/* Sessions clients : tableau, sélection multiple et modification groupée. */
-const selection=new Set();
 /* Boîte « Sessions choisies » : une case par session client. */
 function rendreCibles(){
  for(const id of [...cibles])if(!state.users.some(u=>u.id===id))cibles.delete(id);
@@ -538,99 +535,6 @@ $('cibles-list').addEventListener('change',e=>{
  const id=Number(c.value);c.checked?cibles.add(id):cibles.delete(id);
  $('cibles-count').textContent=cibles.size;
 });
-const dateFr=v=>{const d=new Date(v);return isNaN(d)?String(v??''):d.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})};
-const auditTexte=(par,quand)=>par?`Par ${par}${quand?', le '+dateFr(quand):''}`:(quand?`Le ${dateFr(quand)}`:'—');
-function clientsVisibles(){const f=normalize($('clients-filter').value.trim());return state.users.filter(u=>!f||normalize(u.identifiant).includes(f))}
-function rendreClients(){
- for(const id of [...selection])if(!state.users.some(u=>u.id===id))selection.delete(id);
- const visibles=clientsVisibles();
- $('clients-rows').innerHTML=visibles.length?visibles.map(u=>`<tr class="${selection.has(u.id)?'selected':''}">
-  <td><input type="checkbox" class="client-check" data-uid="${u.id}" ${selection.has(u.id)?'checked':''} aria-label="Sélectionner ${esc(u.identifiant)}"></td>
-  <td><button type="button" class="link client-open" data-uid="${u.id}">${esc(u.identifiant)}</button></td>
-  <td>${u.actif?'Active':'Désactivée'}</td>
-  <td>${esc(u.remise_minimum??3)} %</td>
-  <td>${u.tous_brandshops?'Tous':'Sélection'}</td>
-  <td>${esc(auditTexte(u.last_modified_by,u.updated_at))}</td></tr>`).join('')
-  :'<tr><td colspan="6">Aucune session.</td></tr>';
- const toutes=visibles.length>0&&visibles.every(u=>selection.has(u.id));
- $('clients-all').checked=toutes;
- $('clients-all').indeterminate=!toutes&&visibles.some(u=>selection.has(u.id));
- const n=selection.size;
- $('bulk-bar').hidden=!n;
- $('bulk-count').textContent=`${n} session${n>1?'s':''} sélectionnée${n>1?'s':''}`;
- $('sel-modifier').textContent=n===1?'Modifier la session':'Modifier les sessions';
-}
-$('clients-filter').oninput=rendreClients;
-$('clients-all').onchange=e=>{clientsVisibles().forEach(u=>e.target.checked?selection.add(u.id):selection.delete(u.id));rendreClients()};
-$('clients-rows').addEventListener('change',e=>{
- const c=e.target.closest('.client-check');if(!c)return;
- const id=Number(c.dataset.uid);c.checked?selection.add(id):selection.delete(id);rendreClients();
-});
-/* Vues : liste des sessions (par défaut) ou édition d'une session. */
-function ouvrirEdition(id){
- $('session-select').value=String(id);
- $('vue-liste').hidden=true;
- $('vue-edition').hidden=false;
- window.scrollTo(0,0);
- details().catch(err=>notice(err.message,true));
-}
-function retourListe(){
- $('vue-edition').hidden=true;
- $('vue-liste').hidden=false;
- users(String(uid()||'')).catch(err=>notice(err.message,true));
-}
-$('retour-liste').onclick=retourListe;
-$('clients-rows').addEventListener('click',e=>{
- const b=e.target.closest('.client-open');if(!b)return;
- ouvrirEdition(b.dataset.uid);
-});
-$('bulk-clear').onclick=()=>{selection.clear();rendreClients()};
-$('sel-modifier').onclick=()=>{
- if(selection.size===1)return ouvrirEdition([...selection][0]);
- $('bulk-form').reset();$('bulk-error').textContent='';
- $('bulk-titre').textContent=`Modifier ${selection.size} sessions`;
- $('bulk-dialog').showModal();
-};
-async function changerStatutSelection(actif){
- if(!selection.size)return;
- const n=selection.size;
- if(!confirm(`${actif?'Activer':'Suspendre'} ${n} session${n>1?'s':''} ?`))return;
- try{
-  const resultat=await api('sessions/bulk','POST',{ids:[...selection],champs:{actif}});
-  selection.clear();
-  await users(String(uid()||''));
-  notice(`${resultat.modifies} session(s) ${actif?'activée(s)':'suspendue(s)'}.`);
- }catch(error){notice(error.message,true)}
-}
-$('sel-activer').onclick=()=>changerStatutSelection(true);
-$('sel-suspendre').onclick=()=>changerStatutSelection(false);
-$('sel-supprimer').onclick=async()=>{
- if(!selection.size)return;
- const n=selection.size;
- if(!confirm(`Supprimer définitivement ${n} session${n>1?'s':''} et toutes leurs données ? Cette action est irréversible.`))return;
- try{
-  const resultat=await api('sessions/bulk-delete','POST',{ids:[...selection]});
-  selection.clear();
-  await users('');
-  notice(`${resultat.supprimees} session(s) supprimée(s).`);
- }catch(error){notice(error.message,true)}
-};
-$('bulk-form').onsubmit=async e=>{
- e.preventDefault();
- const champs={};
- if($('bulk-actif').value!=='')champs.actif=$('bulk-actif').value==='1';
- if($('bulk-remise').value.trim()!=='')champs.remise_minimum=Number($('bulk-remise').value);
- if($('bulk-brandshops').value!=='')champs.tous_brandshops=$('bulk-brandshops').value==='1';
- if(!Object.keys(champs).length){$('bulk-error').textContent='Choisissez au moins un champ à modifier.';return}
- if(!confirm(`Appliquer ces changements à ${selection.size} session(s) ?`))return;
- try{
-  const resultat=await api('sessions/bulk','POST',{ids:[...selection],champs});
-  $('bulk-dialog').close();selection.clear();
-  await users(String(uid()||''));
-  notice(`${resultat.modifies} session(s) modifiée(s).`);
- }catch(error){$('bulk-error').textContent=error.message}
-};
-document.querySelectorAll('[data-close="bulk-dialog"]').forEach(b=>b.addEventListener('click',()=>$('bulk-dialog').close()));
 
 /* Identite de l'administrateur connecte et droits (super administrateur ou non). */
 let superAdmin=false;
