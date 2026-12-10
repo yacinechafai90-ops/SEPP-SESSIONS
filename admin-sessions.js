@@ -513,15 +513,36 @@ $('banner-form').onsubmit=async e=>{
  e.preventDefault();
  const edition=banniereEdition,fichier=$('banner-file').files[0];
  if(!edition&&!fichier){$('banner-error').textContent='Choisissez une photo.';return}
+ // Ajout : une bannière par session ciblée. Modification : session affichée seulement.
+ let cibles_ajout=[uid()];
+ if(!edition){
+  if(scope()==='chosen'&&!cibles.size){$('banner-error').textContent='Cochez au moins une session dans « Sessions à modifier ».';return}
+  if(scope()==='all')cibles_ajout=state.users.map(u=>u.id);
+  if(scope()==='chosen')cibles_ajout=[...cibles];
+  if(!confirmScope('Ajouter cette bannière'))return;
+ }
  try{
   let image=edition?edition.image:null;
   if(fichier){const donnees=new FormData();donnees.append('photo',fichier);({chemin:image}=await api('photo','POST',donnees))}
-  const valeurs={image,titre:$('banner-title').value.trim(),ordre:Number($('banner-order').value),statut:edition?edition.statut:$('banner-status').value,utilisateur_id:uid()};
-  if(edition)await api(BANNIERES,'PUT',{cle:edition.id,valeurs});
-  else await api(BANNIERES,'POST',{valeurs});
-  $('banner-dialog').close();
+  const titre=$('banner-title').value.trim(),ordre=Number($('banner-order').value);
+  if(edition){
+   await api(BANNIERES,'PUT',{cle:edition.id,valeurs:{image,titre,ordre,statut:edition.statut,utilisateur_id:uid()}});
+   $('banner-dialog').close();
+   await chargerBannieres();
+   notice('Bannière modifiée.');
+   return;
+  }
+  const statut=$('banner-status').value;
+  const resultats=await Promise.allSettled(cibles_ajout.map(id=>api(BANNIERES,'POST',{valeurs:{image,titre,ordre,statut,utilisateur_id:id}})));
+  const echecs=resultats.map((r,i)=>r.status==='rejected'?`${state.users.find(u=>u.id===cibles_ajout[i])?.identifiant??cibles_ajout[i]} : ${r.reason.message}`:null).filter(Boolean);
+  const reussis=resultats.length-echecs.length;
   await chargerBannieres();
-  notice(edition?'Bannière modifiée.':'Bannière ajoutée.');
+  if(echecs.length){
+   $('banner-error').textContent=`${reussis} bannière(s) ajoutée(s). Échec : ${echecs.join(' ; ')}`;
+   return;
+  }
+  $('banner-dialog').close();
+  notice(`${reussis} bannière(s) ajoutée(s).`);
  }catch(error){$('banner-error').textContent=error.message}
 };
 
@@ -533,12 +554,30 @@ function rendreChips(){
   return `<span class="chip">${esc(u?u.identifiant:id)}<button type="button" class="chip-x" data-retirer="${id}" aria-label="Retirer ${esc(u?u.identifiant:id)}">×</button></span>`;
  }).join('')||'<span class="muted">Aucune session choisie.</span>';
 }
+/* Sessions proposées dans la liste « Sessions à modifier » : recherche et tri. */
+function sessionsFiltrees(){
+ const q=normalize($('cibles-recherche').value.trim());
+ const tri=$('cibles-tri').value;
+ const nom=(a,b)=>a.identifiant.localeCompare(b.identifiant,'fr',{sensitivity:'base'});
+ const date=v=>Date.parse(v)||0;
+ const tries={
+  'nom-asc':(a,b)=>nom(a,b),
+  'nom-desc':(a,b)=>nom(b,a),
+  'selection':(a,b)=>(cibles.has(b.id)-cibles.has(a.id))||nom(a,b),
+  'actives':(a,b)=>(Number(b.actif)-Number(a.actif))||nom(a,b),
+  'recent':(a,b)=>(date(b.updated_at)-date(a.updated_at))||nom(a,b)
+ };
+ return state.users.filter(u=>!q||normalize(u.identifiant).includes(q)).sort(tries[tri]||tries['nom-asc']);
+}
 function rendreCibles(){
  for(const id of [...cibles])if(!state.users.some(u=>u.id===id))cibles.delete(id);
- $('cibles-list').innerHTML=state.users.map(u=>`<label style="display:block;padding:3px 0"><input type="checkbox" class="cible-check" value="${u.id}" ${cibles.has(u.id)?'checked':''}> ${esc(u.identifiant)}${u.actif?'':' (suspendue)'}</label>`).join('')||'<p class="muted">Aucune session.</p>';
+ const visibles=sessionsFiltrees();
+ $('cibles-list').innerHTML=visibles.map(u=>`<label style="display:block;padding:3px 0"><input type="checkbox" class="cible-check" value="${u.id}" ${cibles.has(u.id)?'checked':''}> ${esc(u.identifiant)}${u.actif?'':' (suspendue)'}</label>`).join('')||'<p class="muted">Aucune session ne correspond.</p>';
  rendreChips();
  majPortee();
 }
+$('cibles-recherche').oninput=rendreCibles;
+$('cibles-tri').onchange=rendreCibles;
 $('cibles-list').addEventListener('change',e=>{
  const c=e.target.closest('.cible-check');if(!c)return;
  const id=Number(c.value);c.checked?cibles.add(id):cibles.delete(id);
@@ -548,17 +587,15 @@ $('groupe-chips').addEventListener('click',e=>{
  const b=e.target.closest('[data-retirer]');if(!b)return;
  cibles.delete(Number(b.dataset.retirer));rendreCibles();
 });
-$('groupe-tout').onclick=()=>{state.users.forEach(u=>cibles.add(u.id));rendreCibles()};
+$('groupe-tout').onclick=()=>{sessionsFiltrees().forEach(u=>cibles.add(u.id));rendreCibles()};
 $('groupe-vider').onclick=()=>{cibles.clear();rendreCibles()};
 // Bannières : portée verrouillée sur la session unique. Autres onglets : bouton selon la portée.
 function majPortee(){
  const bannieres=state.tab==='banners';
- if(bannieres){
-  document.querySelector('input[name="change-scope"][value="selected"]').checked=true;
- }
- document.querySelectorAll('input[name="change-scope"]').forEach(r=>{r.disabled=bannieres&&r.value!=='selected'});
+ document.querySelectorAll('input[name="change-scope"]').forEach(r=>{r.disabled=false});
  const m=scope();
  $('banner-lock').hidden=!bannieres;
+ $('banner-lock').textContent="Modifier, activer ou supprimer une bannière concerne la session affichée. L'ajout d'une bannière s'applique à la portée choisie (une bannière par session ciblée).";
  $('groupe-zone').hidden=m!=='chosen';
  $('scope-warning').hidden=m!=='all';
  const n=cibles.size;

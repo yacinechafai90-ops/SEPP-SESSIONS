@@ -44,6 +44,16 @@
             <button type="button" id="groupe-tout" class="secondary">Tout sélectionner</button>
             <button type="button" id="groupe-vider" class="secondary">Vider la sélection</button>
           </div>
+          <div class="groupe-filtres">
+            <input id="cibles-recherche" type="search" placeholder="Rechercher une session" autocomplete="off" aria-label="Rechercher une session">
+            <select id="cibles-tri" aria-label="Trier les sessions">
+              <option value="nom-asc">Nom (A → Z)</option>
+              <option value="nom-desc">Nom (Z → A)</option>
+              <option value="selection">Sélectionnées d'abord</option>
+              <option value="actives">Actives d'abord</option>
+              <option value="recent">Modifiées récemment</option>
+            </select>
+          </div>
           <div id="cibles-list" style="max-height:260px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 16px"></div>
         </details>
       </div>
