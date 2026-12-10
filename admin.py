@@ -103,8 +103,20 @@ def demander_mot_de_passe():
         return premier
 
 
+def preparer_table_administrateurs(srv):
+    """Comptes administrateurs supplementaires (en plus de l'administrateur principal)."""
+    with srv["ouvrir_connexion"](srv["NOM_BASE"]) as cn:
+        cn.execute("""CREATE TABLE IF NOT EXISTS public.administrateurs (
+            id serial PRIMARY KEY,
+            identifiant text NOT NULL UNIQUE,
+            mot_de_passe_hash text NOT NULL,
+            actif boolean NOT NULL DEFAULT true,
+            created_at timestamptz NOT NULL DEFAULT now())""")
+
+
 def preparer_acces(srv):
     """Charge l'identifiant et le mot de passe administrateur (demandés la 1re fois)."""
+    preparer_table_administrateurs(srv)
     if os.environ.get("SEPP_CLOUD_MODE") == "1":
         identifiant=os.environ.get("SEPP_ADMIN_ID", "").strip()
         empreinte=os.environ.get("SEPP_ADMIN_PASSWORD_HASH", "").strip()
@@ -534,6 +546,65 @@ def installer(app, srv):
                 abort(403)
         return None
 
+    def administrateur_valide(identifiant, mot_de_passe):
+        """Administrateur principal (fichier ou variables) ou compte actif de la table."""
+        principal = (
+            secrets.compare_digest(identifiant.encode(), _acces["id"].encode())
+            and check_password_hash(_acces["hash"], mot_de_passe)
+        )
+        with ouvrir() as cn:
+            ligne = cn.execute(
+                "SELECT mot_de_passe_hash FROM public.administrateurs WHERE identifiant = %s AND actif",
+                (identifiant,),
+            ).fetchone()
+        compte = bool(ligne) and check_password_hash(ligne["mot_de_passe_hash"], mot_de_passe)
+        return principal or compte
+
+    @app.get("/admin/api/administrateurs")
+    def lister_administrateurs():
+        with ouvrir() as cn:
+            lignes = cn.execute(
+                "SELECT id, identifiant, actif, created_at FROM public.administrateurs ORDER BY identifiant"
+            ).fetchall()
+        return jsonify(administrateurs=[
+            {"id": l["id"], "identifiant": l["identifiant"], "actif": l["actif"],
+             "created_at": l["created_at"].isoformat()}
+            for l in lignes
+        ])
+
+    @app.post("/admin/api/administrateurs")
+    def ajouter_administrateur():
+        corps = request.get_json(silent=True) or {}
+        identifiant = str(corps.get("identifiant") or "").strip()
+        mot_de_passe = str(corps.get("mot_de_passe") or "")
+        if not re.fullmatch(r"[\w.@-]{3,32}", identifiant):
+            return jsonify(erreur="Identifiant : 3 à 32 caractères (lettres, chiffres, . _ - @)."), 400
+        if identifiant == _acces["id"]:
+            return jsonify(erreur="Cet identifiant est déjà l'administrateur principal."), 409
+        if (len(mot_de_passe) < MOT_DE_PASSE_MIN or not re.search(r"[A-Za-z]", mot_de_passe)
+                or not re.search(r"\d", mot_de_passe)):
+            return jsonify(erreur=f"Mot de passe : {MOT_DE_PASSE_MIN} caractères minimum, avec une lettre et un chiffre."), 400
+        with ouvrir() as cn:
+            if cn.execute("SELECT id FROM public.administrateurs WHERE identifiant = %s", (identifiant,)).fetchone():
+                return jsonify(erreur="Cet identifiant existe déjà."), 409
+            cn.execute(
+                "INSERT INTO public.administrateurs (identifiant, mot_de_passe_hash) VALUES (%s, %s)",
+                (identifiant, generate_password_hash(mot_de_passe)),
+            )
+        return jsonify(ok=True), 201
+
+    @app.post("/admin/api/administrateurs/<int:admin_id>/statut")
+    def statut_administrateur(admin_id):
+        corps = request.get_json(silent=True) or {}
+        with ouvrir() as cn:
+            curseur = cn.execute(
+                "UPDATE public.administrateurs SET actif = %s WHERE id = %s",
+                (bool(corps.get("actif")), admin_id),
+            )
+            if curseur.rowcount != 1:
+                return jsonify(erreur="Administrateur introuvable."), 404
+        return jsonify(ok=True)
+
     @app.route("/admin/login", methods=["GET", "POST"])
     def login_admin():
         message = ""
@@ -546,11 +617,7 @@ def installer(app, srv):
                 message = "Trop de tentatives. Réessayez dans quelques minutes."
             else:
                 identifiant = request.form.get("identifiant", "").strip()
-                # Les deux verifications sont toujours faites (pas d'indice sur
-                # lequel des deux est faux).
-                id_ok = secrets.compare_digest(identifiant.encode(), _acces["id"].encode())
-                mdp_ok = check_password_hash(_acces["hash"], request.form.get("mot_de_passe", ""))
-                if id_ok and mdp_ok:
+                if administrateur_valide(identifiant, request.form.get("mot_de_passe", "")):
                     _echecs.pop(ip, None)
                     session.pop('admin', None)
                     session.permanent = True

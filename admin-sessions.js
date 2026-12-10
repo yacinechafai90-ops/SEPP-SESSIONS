@@ -522,6 +522,21 @@ $('banner-form').onsubmit=async e=>{
 
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 users().catch(e=>notice(e.message,true));
+
+/* Administrateurs de l'interface : liste, ajout, activation / désactivation. */
+async function chargerAdministrateurs(){
+ const data=await api('administrateurs');
+ $('admin-rows').innerHTML=data.administrateurs.map(a=>`<tr><td>${esc(a.identifiant)}</td><td>${a.actif?'Actif':'Désactivé'}</td><td><button type="button" class="secondary" data-admin-id="${a.id}" data-actif="${a.actif?'0':'1'}">${a.actif?'Désactiver':'Activer'}</button></td></tr>`).join('')||'<tr><td>Aucun administrateur ajouté.</td></tr>';
+}
+$('admin-rows').addEventListener('click',async e=>{
+ const b=e.target.closest('[data-admin-id]');if(!b)return;
+ try{await api('administrateurs/'+b.dataset.adminId+'/statut','POST',{actif:b.dataset.actif==='1'});await chargerAdministrateurs();notice('Administrateur mis à jour.')}catch(error){notice(error.message,true)}
+});
+$('admin-form').onsubmit=async e=>{
+ e.preventDefault();
+ try{await api('administrateurs','POST',{identifiant:$('admin-id').value.trim(),mot_de_passe:$('admin-pass').value});$('admin-form').reset();await chargerAdministrateurs();notice('Administrateur ajouté.')}catch(error){notice(error.message,true)}
+};
+chargerAdministrateurs().catch(e=>notice(e.message,true));
 })();
 
 /* Saisie des prix : « 174000 » devient « 174 000,00 » en quittant le champ. */

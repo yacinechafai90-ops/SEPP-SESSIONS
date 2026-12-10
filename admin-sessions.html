@@ -210,6 +210,17 @@
 
   </section>
 
+  <section id="administrateurs" class="card panel">
+    <h2>Administrateurs</h2>
+    <p class="muted">Comptes qui peuvent ouvrir cette administration (en plus de l'administrateur principal).</p>
+    <table class="tableau-admins"><tbody id="admin-rows"></tbody></table>
+    <form id="admin-form" class="form-row">
+      <input id="admin-id" placeholder="Identifiant" autocomplete="off" required>
+      <input id="admin-pass" type="password" placeholder="Mot de passe (10 caractères min., lettre et chiffre)" autocomplete="new-password" required>
+      <button type="submit">Ajouter l'administrateur</button>
+    </form>
+  </section>
+
   <p id="notice" role="status" aria-live="polite"></p>
 </main>
 
