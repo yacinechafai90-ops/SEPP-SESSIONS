@@ -65,7 +65,15 @@
     <!-- Portée des modifications -->
     <fieldset class="scope-choice">
       <legend>Appliquer les modifications</legend>
-      <label><input type="radio" name="change-scope" value="selected" checked> À la session sélectionnée</label>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
+        <label><input type="radio" name="change-scope" value="selected" checked> À la session sélectionnée</label>
+        <details id="cibles-box" class="cibles-box">
+          <summary>Sessions choisies : <span id="cibles-count">0</span></summary>
+          <p class="muted">Cochez autant de sessions clients que nécessaire. Ces sessions reçoivent les modifications si « Aux sessions choisies » est sélectionné.</p>
+          <div id="cibles-list" style="max-height:240px;overflow:auto"></div>
+        </details>
+      </div>
+      <label><input type="radio" name="change-scope" value="chosen"> Aux sessions choisies</label>
       <label><input type="radio" name="change-scope" value="all"> À toutes les sessions existantes</label>
       <p class="muted">Les bannières d'accueil ne concernent que la session sélectionnée.</p>
     </fieldset>

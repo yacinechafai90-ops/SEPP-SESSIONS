@@ -6,15 +6,17 @@ const normalize=v=>String(v??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLower
 const state={users:[],detail:null,tab:'products',editAccount:null,banners:[]};
 const uid=()=>Number($('session-select').value);
 const scope=()=>document.querySelector('input[name="change-scope"]:checked').value;
-const scopeText=()=>scope()==='all'?'toutes les sessions existantes':'la session sélectionnée';
-const confirmScope=action=>scope()!=='all'||confirm(`${action} pour toutes les sessions existantes ?`);
+const cibles=new Set(); // sessions choisies pour la portée « Aux sessions choisies »
+const scopeText=()=>scope()==='all'?'toutes les sessions existantes':scope()==='chosen'?`les ${cibles.size} session(s) choisie(s)`:'la session sélectionnée';
+const confirmScope=action=>scope()==='selected'||confirm(`${action} pour ${scopeText()} ?`);
 const notice=(text,error=false)=>{$('notice').textContent=text;$('notice').className=error?'error':'ok'};
 // Routes par session qui reçoivent la portée (selected / all) côté serveur.
-const ROUTES_PORTEE=/^sessions\/\d+\/(products|shops|specs|discounts|formules|import|remise-minimum)(\/|$)/;
+const ROUTES_PORTEE=/^sessions\/\d+\/(products|shops|specs|discounts|formules|import|remise-minimum|tableau)(\/|$)/;
 async function api(path,method='GET',body){
  if(method!=='GET'&&ROUTES_PORTEE.test(path)){
-  if(body instanceof FormData)body.set('scope',scope());
-  else body={...(body||{}),scope:scope()};
+  if(scope()==='chosen'&&!cibles.size)throw Error('Cochez au moins une session dans « Sessions choisies ».');
+  if(body instanceof FormData){body.set('scope',scope());body.set('cibles',JSON.stringify([...cibles]))}
+  else body={...(body||{}),scope:scope(),cibles:[...cibles]};
  }
  const form=body instanceof FormData;
  const response=await fetch('/admin/api/'+path,{method,credentials:'same-origin',headers:{'X-Admin':'oui',...(!form&&body?{'Content-Type':'application/json'}:{})},body:form?body:body?JSON.stringify(body):undefined});
@@ -30,6 +32,7 @@ async function users(preferred){
  $('session-select').innerHTML='<option value="">Sélectionner une session</option>'+state.users.map(u=>`<option value="${u.id}">${esc(u.identifiant)}${u.actif?'':' (désactivée)'}</option>`).join('');
  $('session-select').value=String(current);
  rendreClients();
+ rendreCibles();
  await details();
 }
 
@@ -524,6 +527,17 @@ $('banner-form').onsubmit=async e=>{
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 /* Sessions clients : tableau, sélection multiple et modification groupée. */
 const selection=new Set();
+/* Boîte « Sessions choisies » : une case par session client. */
+function rendreCibles(){
+ for(const id of [...cibles])if(!state.users.some(u=>u.id===id))cibles.delete(id);
+ $('cibles-list').innerHTML=state.users.map(u=>`<label style="display:block;padding:3px 0"><input type="checkbox" class="cible-check" value="${u.id}" ${cibles.has(u.id)?'checked':''}> ${esc(u.identifiant)}${u.actif?'':' (suspendue)'}</label>`).join('')||'<p class="muted">Aucune session.</p>';
+ $('cibles-count').textContent=cibles.size;
+}
+$('cibles-list').addEventListener('change',e=>{
+ const c=e.target.closest('.cible-check');if(!c)return;
+ const id=Number(c.value);c.checked?cibles.add(id):cibles.delete(id);
+ $('cibles-count').textContent=cibles.size;
+});
 const dateFr=v=>{const d=new Date(v);return isNaN(d)?String(v??''):d.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})};
 const auditTexte=(par,quand)=>par?`Par ${par}${quand?', le '+dateFr(quand):''}`:(quand?`Le ${dateFr(quand)}`:'—');
 function clientsVisibles(){const f=normalize($('clients-filter').value.trim());return state.users.filter(u=>!f||normalize(u.identifiant).includes(f))}

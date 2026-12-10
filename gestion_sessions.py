@@ -4,10 +4,14 @@ import sys
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import urlparse
-from flask import jsonify, request, session
+import json
+from flask import g, jsonify, request, session
 from werkzeug.security import generate_password_hash
 import session_templates
 from prix_saisie import formater_prix
+
+# Portees d'une modification : la session ouverte, toutes les sessions, ou des sessions choisies.
+PORTEES = ('selected', 'all', 'chosen')
 
 BUNDLED_SITE_PACKAGES = Path.home() / '.cache/codex-runtimes/codex-primary-runtime/dependencies/python/Lib/site-packages'
 if BUNDLED_SITE_PACKAGES.is_dir() and str(BUNDLED_SITE_PACKAGES) not in sys.path:
@@ -88,21 +92,43 @@ def installer(app, srv):
         parties = request.path.split('/')
         if (request.method in ('POST', 'PUT', 'DELETE') and reponse.status_code < 300
                 and len(parties) >= 5 and parties[3] == 'sessions' and parties[4].isdigit()):
+            touchees = g.get('sessions_touchees')
+            if touchees is None:
+                touchees = [int(parties[4])]
             try:
-                with connexion() as cn:
-                    cn.execute('UPDATE public.utilisateurs_catalogue SET updated_at=now(), last_modified_by=%s WHERE id=%s',
-                               (auteur(), int(parties[4])))
+                if touchees:
+                    with connexion() as cn:
+                        cn.execute('UPDATE public.utilisateurs_catalogue SET updated_at=now(), last_modified_by=%s WHERE id = ANY(%s)',
+                                   (auteur(), touchees))
             except Exception as exc:
                 print(f"[admin] Trace de modification non enregistrée : {exc}", flush=True)
         return reponse
 
+    def cibles_demandees():
+        """Identifiants des sessions choisies, envoyés en JSON ou (import) en champ de formulaire."""
+        data = request.get_json(silent=True)
+        if isinstance(data, dict) and 'cibles' in data:
+            brut = data['cibles']
+        else:
+            try:
+                brut = json.loads(request.form.get('cibles') or '[]')
+            except ValueError:
+                brut = []
+        return [i for i in brut if type(i) is int] if isinstance(brut, list) else []
+
     def scope_ids(cn, uid, scope):
-        if scope not in ('selected', 'all'):
+        if scope not in PORTEES:
             return None
         ids = [row['id'] for row in cn.execute('SELECT id FROM public.utilisateurs_catalogue ORDER BY id').fetchall()]
-        if uid not in ids:
-            return []
-        return ids if scope == 'all' else [uid]
+        if scope == 'chosen':
+            demandees = set(cibles_demandees())
+            resultat = [i for i in ids if i in demandees]
+        elif uid not in ids:
+            resultat = []
+        else:
+            resultat = ids if scope == 'all' else [uid]
+        g.sessions_touchees = resultat  # la trace de modification s'applique à ces sessions
+        return resultat
 
     @app.get('/admin/api/sessions')
     def lister_sessions():
@@ -360,7 +386,7 @@ def installer(app, srv):
         if not isinstance(data,dict): return jsonify(erreur='Données brandshop invalides.'),400
         scope=data.get('scope','selected')
         expected,_=session_templates.source('brandshops')
-        if scope not in ('selected','all') or set(data)-{'scope','Google Maps URL'}!=set(expected):
+        if scope not in PORTEES or set(data)-{'scope','Google Maps URL'}!=set(expected):
             return jsonify(erreur='Champs du brandshop ou portée invalides.'),400
         row={key:data[key] for key in expected}
         row['Google Maps URL']=str(data.get('Google Maps URL') or '').strip()
@@ -393,7 +419,7 @@ def installer(app, srv):
     @app.put('/admin/api/sessions/<int:uid>/specs/manual/<reference>')
     def manual_spec(uid,reference):
         data=request.get_json(silent=True) or {}
-        if not isinstance(data,dict) or data.get('scope','selected') not in ('selected','all'):
+        if not isinstance(data,dict) or data.get('scope','selected') not in PORTEES:
             return jsonify(erreur='Données invalides.'),400
         fields=data.get('fields')
         if not reference or len(reference)>120 or not isinstance(fields,dict) or not fields or len(fields)>40:
@@ -417,7 +443,7 @@ def installer(app, srv):
         expected,_=session_templates.source('discounts')
         # 6, 12 et 18 mois obligatoires ; 24 mois accepté en plus (remise de la formule 24 mois).
         cles=set(data)-{'scope'} if isinstance(data,dict) else set()
-        if not isinstance(data,dict) or data.get('scope','selected') not in ('selected','all') or not set(expected)<=cles or not cles<=set(expected)|{'24 Months'}:
+        if not isinstance(data,dict) or data.get('scope','selected') not in PORTEES or not set(expected)<=cles or not cles<=set(expected)|{'24 Months'}:
             return jsonify(erreur='Remises ou portée invalides.'),400
         row={key:data[key] for key in cles}
         try: session_templates.validate('discounts',[row])
@@ -432,7 +458,7 @@ def installer(app, srv):
     def formules_session(uid):
         data=request.get_json(silent=True) or {}
         permises=data.get('formules')
-        if not isinstance(permises,list) or not permises or any(str(m) not in ('cash','6','12','18','24') for m in permises) or data.get('scope','selected') not in ('selected','all'):
+        if not isinstance(permises,list) or not permises or any(str(m) not in ('cash','6','12','18','24') for m in permises) or data.get('scope','selected') not in PORTEES:
             return jsonify(erreur='Cochez au moins une formule valide.'),400
         valeur=','.join(m for m in ('cash','6','12','18','24') if m in {str(x) for x in permises})
         with connexion() as cn:
@@ -447,7 +473,7 @@ def installer(app, srv):
         try: valeur=int(str(data.get('valeur')).strip())
         except (TypeError,ValueError): return jsonify(erreur="Indiquez un nombre entier d'articles."),400
         if not 1<=valeur<=99: return jsonify(erreur="Le nombre d'articles doit être entre 1 et 99."),400
-        if data.get('scope','selected') not in ('selected','all'): return jsonify(erreur='Portée invalide.'),400
+        if data.get('scope','selected') not in PORTEES: return jsonify(erreur='Portée invalide.'),400
         with connexion() as cn:
             ids=scope_ids(cn,uid,data.get('scope','selected'))
             if not ids: return jsonify(erreur='Session introuvable.'),404
@@ -459,7 +485,7 @@ def installer(app, srv):
         if kind not in session_templates.FILES:
             return jsonify(erreur='Type de fichier inconnu.'),404
         scope=request.form.get('scope','selected')
-        if scope not in ('selected','all'):
+        if scope not in PORTEES:
             return jsonify(erreur='Portée invalide.'),400
         upload=request.files.get('fichier')
         if not upload or not upload.filename.lower().endswith(('.xlsx','.csv')):
@@ -494,7 +520,7 @@ def installer(app, srv):
         # Enregistre les lignes éditées : une ligne par référence, les produits absents du tableau ne sont pas supprimés.
         donnees = request.get_json(silent=True) or {}
         scope = donnees.get('scope', 'selected')
-        if scope not in ('selected', 'all'):
+        if scope not in PORTEES:
             return jsonify(erreur='Portée invalide.'), 400
         colonnes, _ = session_templates.source('products')
         lignes = donnees.get('lignes')
@@ -568,7 +594,7 @@ def installer(app, srv):
         if not isinstance(payload,dict):
             return jsonify(erreur='Données produit invalides.'),400
         scope=payload.get('scope','selected')
-        if scope not in ('selected','all'):
+        if scope not in PORTEES:
             return jsonify(erreur='Portée invalide.'),400
         expected,_=session_templates.source('products')
         # Colonnes anciennes du CSV, absentes du formulaire : laissees vides si non envoyees.
