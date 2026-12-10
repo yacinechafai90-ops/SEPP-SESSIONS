@@ -35,7 +35,9 @@ from werkzeug.utils import secure_filename
 STATUTS = ["actif", "inactif", "supprimé"]
 STATUT_DEFAUT = "actif"
 STATUT_SUPPRIME = "supprimé"
-COLONNES_DATES = ("created_at", "updated_at")
+COLONNES_DATES = ("created_at", "updated_at", "last_modified_by")
+# Compte qui a tous les droits sur la gestion des administrateurs (insensible à la casse).
+SUPER_ADMIN = "yacine"
 
 # --- Acces administrateur -------------------------------------------------
 # L'identifiant et l'empreinte du mot de passe (jamais le mot de passe lui-meme)
@@ -233,6 +235,7 @@ ETIQUETTES = {
     "statut": "Statut",
     "created_at": "Créé le",
     "updated_at": "Modifié le",
+    "last_modified_by": "Modifié par",
     "image": "Photo de la bannière",
     "titre": "Titre (texte alternatif)",
     "ordre": "Ordre d'affichage",
@@ -464,6 +467,9 @@ def preparer_base(srv):
             cn.execute(sql.SQL(
                 "ALTER TABLE {} ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now()"
             ).format(cible))
+            cn.execute(sql.SQL(
+                "ALTER TABLE {} ADD COLUMN IF NOT EXISTS last_modified_by text"
+            ).format(cible))
             try:
                 with cn.transaction():
                     cn.execute(sql.SQL(
@@ -535,6 +541,12 @@ def installer(app, srv):
             if chemin.startswith("/admin/api/"):
                 return jsonify({"erreur": "Session expirée : reconnectez-vous."}), 401
             return redirect("/admin/login")
+        # Compte supprime ou desactive : la session est fermee immediatement.
+        if session.get("admin_compte") and not compte_actif(session.get("admin_nom")):
+            session.clear()
+            if chemin.startswith("/admin/api/"):
+                return jsonify({"erreur": "Compte désactivé : reconnectez-vous."}), 401
+            return redirect("/admin/login")
         if chemin.startswith("/admin/api/"):
             if request.headers.get("X-Admin") != "oui":
                 abort(403)
@@ -544,21 +556,31 @@ def installer(app, srv):
                 origines.add(os.environ["SEPP_PUBLIC_ORIGIN"].rstrip("/"))
             if origine and origine not in origines:
                 abort(403)
+            # Gestion des administrateurs : réservée au super administrateur.
+            if chemin.startswith("/admin/api/administrateurs") and not est_super():
+                return jsonify({"erreur": "Réservé au super administrateur."}), 403
         return None
 
-    def administrateur_valide(identifiant, mot_de_passe):
-        """Administrateur principal (fichier ou variables) ou compte actif de la table."""
+    def identifier_administrateur(identifiant, mot_de_passe):
+        """'principal', 'compte' (compte actif de la table) ou None si refuse."""
         principal = (
             secrets.compare_digest(identifiant.encode(), _acces["id"].encode())
             and check_password_hash(_acces["hash"], mot_de_passe)
         )
+        if principal:
+            return "principal"
         with ouvrir() as cn:
             ligne = cn.execute(
                 "SELECT mot_de_passe_hash FROM public.administrateurs WHERE identifiant = %s AND actif",
                 (identifiant,),
             ).fetchone()
-        compte = bool(ligne) and check_password_hash(ligne["mot_de_passe_hash"], mot_de_passe)
-        return principal or compte
+        if ligne and check_password_hash(ligne["mot_de_passe_hash"], mot_de_passe):
+            return "compte"
+        return None
+
+    @app.get("/admin/api/moi")
+    def moi_administrateur():
+        return jsonify(nom=auteur_courant(), super=est_super())
 
     @app.get("/admin/api/administrateurs")
     def lister_administrateurs():
@@ -579,8 +601,8 @@ def installer(app, srv):
         mot_de_passe = str(corps.get("mot_de_passe") or "")
         if not re.fullmatch(r"[\w.@-]{3,32}", identifiant):
             return jsonify(erreur="Identifiant : 3 à 32 caractères (lettres, chiffres, . _ - @)."), 400
-        if identifiant == _acces["id"]:
-            return jsonify(erreur="Cet identifiant est déjà l'administrateur principal."), 409
+        if identifiant == _acces["id"] or identifiant.lower() == SUPER_ADMIN:
+            return jsonify(erreur="Cet identifiant est réservé à l'administrateur principal."), 409
         if (len(mot_de_passe) < MOT_DE_PASSE_MIN or not re.search(r"[A-Za-z]", mot_de_passe)
                 or not re.search(r"\d", mot_de_passe)):
             return jsonify(erreur=f"Mot de passe : {MOT_DE_PASSE_MIN} caractères minimum, avec une lettre et un chiffre."), 400
@@ -596,13 +618,29 @@ def installer(app, srv):
     @app.post("/admin/api/administrateurs/<int:admin_id>/statut")
     def statut_administrateur(admin_id):
         corps = request.get_json(silent=True) or {}
+        if type(corps.get("actif")) is not bool:
+            return jsonify(erreur="Statut invalide."), 400
         with ouvrir() as cn:
-            curseur = cn.execute(
-                "UPDATE public.administrateurs SET actif = %s WHERE id = %s",
-                (bool(corps.get("actif")), admin_id),
-            )
-            if curseur.rowcount != 1:
+            cible = cn.execute("SELECT identifiant FROM public.administrateurs WHERE id = %s",
+                               (admin_id,)).fetchone()
+            if not cible:
                 return jsonify(erreur="Administrateur introuvable."), 404
+            if not corps["actif"] and cible["identifiant"].lower() == auteur_courant().lower():
+                return jsonify(erreur="Vous ne pouvez pas désactiver votre propre compte."), 400
+            cn.execute("UPDATE public.administrateurs SET actif = %s WHERE id = %s",
+                       (corps["actif"], admin_id))
+        return jsonify(ok=True)
+
+    @app.delete("/admin/api/administrateurs/<int:admin_id>")
+    def supprimer_administrateur(admin_id):
+        with ouvrir() as cn:
+            cible = cn.execute("SELECT identifiant FROM public.administrateurs WHERE id = %s",
+                               (admin_id,)).fetchone()
+            if not cible:
+                return jsonify(erreur="Administrateur introuvable."), 404
+            if cible["identifiant"].lower() == auteur_courant().lower():
+                return jsonify(erreur="Vous ne pouvez pas supprimer votre propre compte."), 400
+            cn.execute("DELETE FROM public.administrateurs WHERE id = %s", (admin_id,))
         return jsonify(ok=True)
 
     @app.route("/admin/login", methods=["GET", "POST"])
@@ -617,11 +655,14 @@ def installer(app, srv):
                 message = "Trop de tentatives. Réessayez dans quelques minutes."
             else:
                 identifiant = request.form.get("identifiant", "").strip()
-                if administrateur_valide(identifiant, request.form.get("mot_de_passe", "")):
+                type_compte = identifier_administrateur(identifiant, request.form.get("mot_de_passe", ""))
+                if type_compte:
                     _echecs.pop(ip, None)
-                    session.pop('admin', None)
+                    session.clear()
                     session.permanent = True
                     session["admin"] = True
+                    session["admin_nom"] = _acces["id"] if type_compte == "principal" else identifiant
+                    session["admin_compte"] = type_compte == "compte"
                     return redirect("/admin")
                 recents.append(maintenant)
                 time.sleep(1)  # ralentit les essais au hasard
@@ -690,6 +731,7 @@ def installer(app, srv):
                 "cle": trouver(cfg["cle"]) if cfg.get("cle") else None,
                 "statut": trouver("statut"),
                 "maj": trouver("updated_at"),
+                "auteur": trouver("last_modified_by"),
                 "classement": classement,
                 # Base migree : colonne sub_category + table sub_categories presentes.
                 "migre": bool(depuis_base and trouver("sub_category")),
@@ -902,22 +944,45 @@ def installer(app, srv):
     def ouvrir():
         return srv["ouvrir_connexion"](srv["NOM_BASE"])
 
+    def auteur_courant():
+        """Nom de l'administrateur connecte : celui qui fait la modification."""
+        return session.get("admin_nom") or _acces["id"] or "administrateur"
+
+    def est_super():
+        return (auteur_courant() or "").lower() == SUPER_ADMIN
+
+    def compte_actif(identifiant):
+        """Vrai si le compte administrateur de la table existe et est actif."""
+        with ouvrir() as cn:
+            ligne = cn.execute(
+                "SELECT actif FROM public.administrateurs WHERE identifiant = %s", (identifiant,)
+            ).fetchone()
+        return bool(ligne and ligne["actif"])
+
     def affectations(t, colonnes, valeurs):
-        """SET col = %s, ... (+ updated_at = now()) et les parametres."""
+        """SET col = %s, ... (+ updated_at = now(), last_modified_by) et les parametres."""
         morceaux = [sql.SQL("{} = %s").format(sql.Identifier(c)) for c in colonnes]
+        params = [valeurs[c] for c in colonnes]
         if t["maj"]:
             morceaux.append(sql.SQL("{} = now()").format(sql.Identifier(t["maj"])))
-        return sql.SQL(", ").join(morceaux), [valeurs[c] for c in colonnes]
+        if t["auteur"]:
+            morceaux.append(sql.SQL("{} = %s").format(sql.Identifier(t["auteur"])))
+            params.append(auteur_courant())
+        return sql.SQL(", ").join(morceaux), params
 
     def insertion(cn, t, valeurs):
-        colonnes = t["ecriture"]
+        colonnes = list(t["ecriture"])
+        params = [valeurs[c] for c in colonnes]
+        if t["auteur"]:
+            colonnes.append(t["auteur"])
+            params.append(auteur_courant())
         cn.execute(
             sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
                 sql.Identifier(*t["table"]),
                 sql.SQL(", ").join(sql.Identifier(c) for c in colonnes),
                 sql.SQL(", ").join(sql.Placeholder() for _ in colonnes),
             ),
-            [valeurs[c] for c in colonnes],
+            params,
         )
 
     @app.errorhandler(ErreurAdmin)

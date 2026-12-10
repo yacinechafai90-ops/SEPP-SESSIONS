@@ -4,7 +4,7 @@ import sys
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import urlparse
-from flask import jsonify, request
+from flask import jsonify, request, session
 from werkzeug.security import generate_password_hash
 import session_templates
 from prix_saisie import formater_prix
@@ -70,6 +70,32 @@ def installer(app, srv):
     def connexion():
         return srv['ouvrir_connexion'](srv['NOM_BASE'])
 
+    def auteur():
+        """Administrateur connecte : celui qui modifie la session."""
+        return session.get('admin_nom') or 'administrateur'
+
+    try:
+        with connexion() as cn:
+            cn.execute('ALTER TABLE public.utilisateurs_catalogue ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now()')
+            cn.execute('ALTER TABLE public.utilisateurs_catalogue ADD COLUMN IF NOT EXISTS last_modified_by text')
+    except Exception as exc:
+        print(f"[admin] Colonnes d'audit des sessions non préparées : {exc}", flush=True)
+
+    @app.after_request
+    def marquer_modification_session(reponse):
+        """Toute modification réussie d'une session (produits, magasins, remises...) la date
+        et la signe. Les routes qui modifient le compte lui-même le font déjà."""
+        parties = request.path.split('/')
+        if (request.method in ('POST', 'PUT', 'DELETE') and reponse.status_code < 300
+                and len(parties) >= 5 and parties[3] == 'sessions' and parties[4].isdigit()):
+            try:
+                with connexion() as cn:
+                    cn.execute('UPDATE public.utilisateurs_catalogue SET updated_at=now(), last_modified_by=%s WHERE id=%s',
+                               (auteur(), int(parties[4])))
+            except Exception as exc:
+                print(f"[admin] Trace de modification non enregistrée : {exc}", flush=True)
+        return reponse
+
     def scope_ids(cn, uid, scope):
         if scope not in ('selected', 'all'):
             return None
@@ -81,7 +107,7 @@ def installer(app, srv):
     @app.get('/admin/api/sessions')
     def lister_sessions():
         with connexion() as cn:
-            comptes = cn.execute('SELECT id, identifiant, actif, tous_brandshops FROM public.utilisateurs_catalogue ORDER BY identifiant').fetchall()
+            comptes = cn.execute('SELECT id, identifiant, actif, tous_brandshops, remise_minimum, updated_at, last_modified_by FROM public.utilisateurs_catalogue ORDER BY identifiant').fetchall()
             affectations = cn.execute('SELECT utilisateur_id, brandshop_id, actif, nom_personnalise, ville_personnalisee, adresse_personnalisee, mobile_personnalise FROM public.brandshops_utilisateur').fetchall()
         boutiques = [{'id': b['id'], 'name': b['name'], 'city': b['city']}
                     for b in srv['charger_catalogue']()['shops']]
@@ -94,13 +120,17 @@ def installer(app, srv):
         password = str(data.get('mot_de_passe') or '')
         if len(identifiant) < 3 or len(identifiant) > 80 or len(password) < 12:
             return jsonify(erreur='Identifiant : 3 à 80 caractères ; mot de passe : 12 caractères minimum.'), 400
-        with connexion() as cn:
-            if cn.execute('SELECT id FROM public.utilisateurs_catalogue WHERE identifiant = %s', (identifiant,)).fetchone():
-                return jsonify(erreur='Cet identifiant existe déjà.'), 409
-            row = cn.execute('INSERT INTO public.utilisateurs_catalogue (identifiant, mot_de_passe_hash) VALUES (%s,%s) RETURNING id',
-                             (identifiant, generate_password_hash(password))).fetchone()
-            catalogue = srv['charger_catalogue']()
-            session_templates.initialize(cn, row['id'], {p['reference'] for p in catalogue['products']}, {b['id'] for b in catalogue['shops']})
+        try:
+            with connexion() as cn:
+                if cn.execute('SELECT id FROM public.utilisateurs_catalogue WHERE identifiant = %s', (identifiant,)).fetchone():
+                    return jsonify(erreur='Cet identifiant existe déjà.'), 409
+                row = cn.execute('INSERT INTO public.utilisateurs_catalogue (identifiant, mot_de_passe_hash, last_modified_by) VALUES (%s,%s,%s) RETURNING id',
+                                 (identifiant, generate_password_hash(password), auteur())).fetchone()
+                catalogue = srv['charger_catalogue']()
+                session_templates.initialize(cn, row['id'], {p['reference'] for p in catalogue['products']}, {b['id'] for b in catalogue['shops']})
+        except Exception as exc:
+            print(f"[admin] Création de session échouée : {exc}", flush=True)
+            return jsonify(erreur="Création de session impossible. Vérifiez les fichiers de référence ou réessayez."), 500
         return jsonify(ok=True, id=row['id']), 201
 
     @app.put('/admin/api/sessions/<int:user_id>')
@@ -115,11 +145,11 @@ def installer(app, srv):
                           (identifiant, user_id)).fetchone():
                 return jsonify(erreur='Cet identifiant existe déjà.'), 409
             if password:
-                row = cn.execute('UPDATE public.utilisateurs_catalogue SET identifiant=%s, mot_de_passe_hash=%s WHERE id=%s RETURNING id',
-                                 (identifiant, generate_password_hash(password), user_id)).fetchone()
+                row = cn.execute('UPDATE public.utilisateurs_catalogue SET identifiant=%s, mot_de_passe_hash=%s, updated_at=now(), last_modified_by=%s WHERE id=%s RETURNING id',
+                                 (identifiant, generate_password_hash(password), auteur(), user_id)).fetchone()
             else:
-                row = cn.execute('UPDATE public.utilisateurs_catalogue SET identifiant=%s WHERE id=%s RETURNING id',
-                                 (identifiant, user_id)).fetchone()
+                row = cn.execute('UPDATE public.utilisateurs_catalogue SET identifiant=%s, updated_at=now(), last_modified_by=%s WHERE id=%s RETURNING id',
+                                 (identifiant, auteur(), user_id)).fetchone()
         return (jsonify(ok=True) if row else (jsonify(erreur='Compte introuvable.'), 404))
 
     @app.post('/admin/api/sessions/<int:user_id>/statut')
@@ -128,9 +158,50 @@ def installer(app, srv):
         if type(data.get('actif')) is not bool:
             return jsonify(erreur='Statut invalide.'), 400
         with connexion() as cn:
-            row = cn.execute('UPDATE public.utilisateurs_catalogue SET actif=%s WHERE id=%s RETURNING id',
-                             (data['actif'], user_id)).fetchone()
+            row = cn.execute('UPDATE public.utilisateurs_catalogue SET actif=%s, updated_at=now(), last_modified_by=%s WHERE id=%s RETURNING id',
+                             (data['actif'], auteur(), user_id)).fetchone()
         return (jsonify(ok=True) if row else (jsonify(erreur='Compte introuvable.'), 404))
+
+    @app.post('/admin/api/sessions/bulk')
+    def modifier_sessions_en_masse():
+        """Modifie les memes champs sur plusieurs sessions, dans une seule transaction.
+        Corps : {"ids": [...], "champs": {"actif": bool, "remise_minimum": 0-99, "tous_brandshops": bool}}."""
+        data = request.get_json(silent=True) or {}
+        ids = data.get('ids')
+        champs = data.get('champs') or {}
+        if not isinstance(ids, list) or not ids or len(ids) > 1000 or any(type(i) is not int for i in ids):
+            return jsonify(erreur='Sélection invalide.'), 400
+        ids = sorted(set(ids))
+        sets, params = [], []
+        if 'actif' in champs:
+            if type(champs['actif']) is not bool:
+                return jsonify(erreur='Statut invalide.'), 400
+            sets.append('actif=%s'); params.append(champs['actif'])
+        if 'remise_minimum' in champs:
+            valeur = champs['remise_minimum']
+            if type(valeur) is not int or not 0 <= valeur <= 99:
+                return jsonify(erreur='Remise minimum : nombre entier de 0 à 99.'), 400
+            sets.append('remise_minimum=%s'); params.append(valeur)
+        if 'tous_brandshops' in champs:
+            if type(champs['tous_brandshops']) is not bool:
+                return jsonify(erreur='Valeur invalide pour les magasins.'), 400
+            sets.append('tous_brandshops=%s'); params.append(champs['tous_brandshops'])
+        if not sets:
+            return jsonify(erreur='Aucun champ à modifier.'), 400
+        try:
+            with connexion() as cn:
+                existants = {r['id'] for r in cn.execute('SELECT id FROM public.utilisateurs_catalogue WHERE id = ANY(%s)', (ids,)).fetchall()}
+                manquants = [i for i in ids if i not in existants]
+                if manquants:
+                    return jsonify(erreur=f"Session(s) introuvable(s) : {', '.join(map(str, manquants))}. Aucune modification faite."), 404
+                sets += ['updated_at=now()', 'last_modified_by=%s']
+                params += [auteur(), ids]
+                curseur = cn.execute('UPDATE public.utilisateurs_catalogue SET ' + ', '.join(sets) + ' WHERE id = ANY(%s)', params)
+                modifies = curseur.rowcount
+        except Exception as exc:
+            print(f"[admin] Modification groupée annulée : {exc}", flush=True)
+            return jsonify(erreur='Modification groupée annulée : erreur de base de données. Aucune session modifiée.'), 500
+        return jsonify(ok=True, modifies=modifies, ids=ids)
 
     @app.delete('/admin/api/sessions/<int:user_id>')
     def supprimer_session(user_id):
@@ -174,7 +245,7 @@ def installer(app, srv):
     def session_details(uid):
         cat=srv['charger_catalogue']()
         with connexion() as cn:
-            user=cn.execute('SELECT id,identifiant,actif,tous_brandshops,formules_autorisees,remise_minimum FROM public.utilisateurs_catalogue WHERE id=%s',(uid,)).fetchone()
+            user=cn.execute('SELECT id,identifiant,actif,tous_brandshops,formules_autorisees,remise_minimum,updated_at,last_modified_by FROM public.utilisateurs_catalogue WHERE id=%s',(uid,)).fetchone()
             if not user: return jsonify(erreur='Session introuvable.'),404
             products=cn.execute('SELECT reference,prix_offre,actif FROM public.offres_utilisateur WHERE utilisateur_id=%s ORDER BY reference',(uid,)).fetchall()
             shops=cn.execute('SELECT brandshop_id,actif,nom_personnalise,ville_personnalisee,adresse_personnalisee,mobile_personnalise FROM public.brandshops_utilisateur WHERE utilisateur_id=%s',(uid,)).fetchall()
@@ -346,7 +417,7 @@ def installer(app, srv):
         with connexion() as cn:
             ids=scope_ids(cn,uid,data.get('scope','selected'))
             if not ids: return jsonify(erreur='Session introuvable.'),404
-            cn.execute('UPDATE public.utilisateurs_catalogue SET formules_autorisees=%s WHERE id = ANY(%s)',(valeur,ids))
+            cn.execute('UPDATE public.utilisateurs_catalogue SET formules_autorisees=%s, updated_at=now(), last_modified_by=%s WHERE id = ANY(%s)',(valeur,auteur(),ids))
         return jsonify(ok=True,sessions=len(ids))
 
     @app.put('/admin/api/sessions/<int:uid>/remise-minimum')
@@ -359,7 +430,7 @@ def installer(app, srv):
         with connexion() as cn:
             ids=scope_ids(cn,uid,data.get('scope','selected'))
             if not ids: return jsonify(erreur='Session introuvable.'),404
-            cn.execute('UPDATE public.utilisateurs_catalogue SET remise_minimum=%s WHERE id = ANY(%s)',(valeur,ids))
+            cn.execute('UPDATE public.utilisateurs_catalogue SET remise_minimum=%s, updated_at=now(), last_modified_by=%s WHERE id = ANY(%s)',(valeur,auteur(),ids))
         return jsonify(ok=True,sessions=len(ids))
 
     @app.post('/admin/api/sessions/<int:uid>/import/<kind>')

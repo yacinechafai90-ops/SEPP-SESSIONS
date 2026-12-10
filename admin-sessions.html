@@ -9,7 +9,7 @@
 <body>
 <header class="app-head">
   <div><small>Catalogue Samsung</small><h1>Gestion des sessions</h1></div>
-  <nav><a class="logout" href="/admin/commandes" style="margin-right:12px">Commandes</a><a class="logout" href="/admin/logout">Se déconnecter</a></nav>
+  <nav><span id="whoami" class="muted" style="margin-right:12px"></span><a class="logout" href="/admin/commandes" style="margin-right:12px">Commandes</a><a class="logout" href="/admin/logout">Se déconnecter</a></nav>
 </header>
 
 <main class="page">
@@ -27,6 +27,26 @@
       </div>
     </div>
     <p id="session-state" class="muted">Sélectionnez une session pour voir ses données.</p>
+  </section>
+
+  <!-- Liste des sessions clients : sélection multiple et modification groupée -->
+  <section id="clients" class="card panel">
+    <h2>Sessions clients</h2>
+    <div class="form-row">
+      <input id="clients-filter" type="search" placeholder="Rechercher un identifiant" autocomplete="off">
+    </div>
+    <div id="bulk-bar" class="bulk-bar" hidden>
+      <strong id="bulk-count"></strong>
+      <button id="bulk-edit" type="button" class="primary">Bulk Edit</button>
+      <button id="bulk-clear" type="button" class="secondary">Effacer la sélection</button>
+    </div>
+    <table class="tableau-clients">
+      <thead><tr>
+        <th><input id="clients-all" type="checkbox" aria-label="Sélectionner toutes les sessions affichées"></th>
+        <th>Identifiant</th><th>Statut</th><th>Remise minimum</th><th>Magasins</th><th>Dernière modification</th>
+      </tr></thead>
+      <tbody id="clients-rows"></tbody>
+    </table>
   </section>
 
   <section id="workspace" hidden>
@@ -210,9 +230,10 @@
 
   </section>
 
-  <section id="administrateurs" class="card panel">
+  <!-- Visible uniquement pour le super administrateur (affichage gere par le script) -->
+  <section id="administrateurs" class="card panel" hidden>
     <h2>Administrateurs</h2>
-    <p class="muted">Comptes qui peuvent ouvrir cette administration (en plus de l'administrateur principal).</p>
+    <p class="muted">Comptes qui peuvent ouvrir cette administration (en plus de l'administrateur principal). Réservé au super administrateur.</p>
     <table class="tableau-admins"><tbody id="admin-rows"></tbody></table>
     <form id="admin-form" class="form-row">
       <input id="admin-id" placeholder="Identifiant" autocomplete="off" required>
@@ -225,6 +246,20 @@
 </main>
 
 <!-- Boîtes de dialogue -->
+<dialog id="bulk-dialog"><form id="bulk-form" class="dialog-form">
+  <h2 id="bulk-titre">Modifier les sessions</h2>
+  <p class="muted">Seuls les champs remplis sont modifiés, pour les sessions sélectionnées.</p>
+  <label>Statut
+    <select id="bulk-actif"><option value="">Ne pas modifier</option><option value="1">Activer</option><option value="0">Désactiver</option></select>
+  </label>
+  <label>Remise minimum (%)<input id="bulk-remise" type="number" min="0" max="99" step="1" placeholder="Ne pas modifier"></label>
+  <label>Magasins
+    <select id="bulk-brandshops"><option value="">Ne pas modifier</option><option value="1">Tous les magasins</option><option value="0">Sélection manuelle</option></select>
+  </label>
+  <p id="bulk-error" role="alert"></p>
+  <div class="dialog-actions"><button type="button" data-close="bulk-dialog">Annuler</button><button class="primary">Appliquer</button></div>
+</form></dialog>
+
 <dialog id="account-dialog"><form id="account-form" class="dialog-form">
   <h2 id="account-title">Ajouter une session</h2>
   <label>Identifiant<input id="account-name" required minlength="3" maxlength="80" autocomplete="off"></label>

@@ -29,6 +29,7 @@ async function users(preferred){
  const current=preferred??$('session-select').value;
  $('session-select').innerHTML='<option value="">Sélectionner une session</option>'+state.users.map(u=>`<option value="${u.id}">${esc(u.identifiant)}${u.actif?'':' (désactivée)'}</option>`).join('');
  $('session-select').value=String(current);
+ rendreClients();
  await details();
 }
 
@@ -521,14 +522,88 @@ $('banner-form').onsubmit=async e=>{
 };
 
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
+/* Sessions clients : tableau, sélection multiple et modification groupée. */
+const selection=new Set();
+const dateFr=v=>{const d=new Date(v);return isNaN(d)?String(v??''):d.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})};
+const auditTexte=(par,quand)=>par?`Par ${par}${quand?', le '+dateFr(quand):''}`:(quand?`Le ${dateFr(quand)}`:'—');
+function clientsVisibles(){const f=normalize($('clients-filter').value.trim());return state.users.filter(u=>!f||normalize(u.identifiant).includes(f))}
+function rendreClients(){
+ for(const id of [...selection])if(!state.users.some(u=>u.id===id))selection.delete(id);
+ const visibles=clientsVisibles();
+ $('clients-rows').innerHTML=visibles.length?visibles.map(u=>`<tr class="${selection.has(u.id)?'selected':''}">
+  <td><input type="checkbox" class="client-check" data-uid="${u.id}" ${selection.has(u.id)?'checked':''} aria-label="Sélectionner ${esc(u.identifiant)}"></td>
+  <td><button type="button" class="link client-open" data-uid="${u.id}">${esc(u.identifiant)}</button></td>
+  <td>${u.actif?'Active':'Désactivée'}</td>
+  <td>${esc(u.remise_minimum??3)} %</td>
+  <td>${u.tous_brandshops?'Tous':'Sélection'}</td>
+  <td>${esc(auditTexte(u.last_modified_by,u.updated_at))}</td></tr>`).join('')
+  :'<tr><td colspan="6">Aucune session.</td></tr>';
+ const toutes=visibles.length>0&&visibles.every(u=>selection.has(u.id));
+ $('clients-all').checked=toutes;
+ $('clients-all').indeterminate=!toutes&&visibles.some(u=>selection.has(u.id));
+ const n=selection.size;
+ $('bulk-bar').hidden=!n;
+ $('bulk-count').textContent=`${n} session${n>1?'s':''} sélectionnée${n>1?'s':''}`;
+}
+$('clients-filter').oninput=rendreClients;
+$('clients-all').onchange=e=>{clientsVisibles().forEach(u=>e.target.checked?selection.add(u.id):selection.delete(u.id));rendreClients()};
+$('clients-rows').addEventListener('change',e=>{
+ const c=e.target.closest('.client-check');if(!c)return;
+ const id=Number(c.dataset.uid);c.checked?selection.add(id):selection.delete(id);rendreClients();
+});
+$('clients-rows').addEventListener('click',e=>{
+ const b=e.target.closest('.client-open');if(!b)return;
+ $('session-select').value=b.dataset.uid;
+ details().catch(err=>notice(err.message,true));
+ $('workspace').scrollIntoView({behavior:'smooth',block:'start'});
+});
+$('bulk-clear').onclick=()=>{selection.clear();rendreClients()};
+$('bulk-edit').onclick=()=>{
+ $('bulk-form').reset();$('bulk-error').textContent='';
+ $('bulk-titre').textContent=`Modifier ${selection.size} session${selection.size>1?'s':''}`;
+ $('bulk-dialog').showModal();
+};
+$('bulk-form').onsubmit=async e=>{
+ e.preventDefault();
+ const champs={};
+ if($('bulk-actif').value!=='')champs.actif=$('bulk-actif').value==='1';
+ if($('bulk-remise').value.trim()!=='')champs.remise_minimum=Number($('bulk-remise').value);
+ if($('bulk-brandshops').value!=='')champs.tous_brandshops=$('bulk-brandshops').value==='1';
+ if(!Object.keys(champs).length){$('bulk-error').textContent='Choisissez au moins un champ à modifier.';return}
+ if(!confirm(`Appliquer ces changements à ${selection.size} session(s) ?`))return;
+ try{
+  const resultat=await api('sessions/bulk','POST',{ids:[...selection],champs});
+  $('bulk-dialog').close();selection.clear();
+  await users(String(uid()||''));
+  notice(`${resultat.modifies} session(s) modifiée(s).`);
+ }catch(error){$('bulk-error').textContent=error.message}
+};
+document.querySelectorAll('[data-close="bulk-dialog"]').forEach(b=>b.addEventListener('click',()=>$('bulk-dialog').close()));
+
+/* Identite de l'administrateur connecte et droits (super administrateur ou non). */
+let superAdmin=false;
+api('moi').then(m=>{
+ $('whoami').textContent='Connecté : '+m.nom;
+ superAdmin=m.super;
+ $('administrateurs').hidden=!m.super;
+ if(m.super)chargerAdministrateurs().catch(e=>notice(e.message,true));
+}).catch(e=>notice(e.message,true));
+
 users().catch(e=>notice(e.message,true));
 
-/* Administrateurs de l'interface : liste, ajout, activation / désactivation. */
+/* Administrateurs de l'interface : liste, ajout, activation / désactivation, suppression. */
 async function chargerAdministrateurs(){
+ if(!superAdmin)return;
  const data=await api('administrateurs');
- $('admin-rows').innerHTML=data.administrateurs.map(a=>`<tr><td>${esc(a.identifiant)}</td><td>${a.actif?'Actif':'Désactivé'}</td><td><button type="button" class="secondary" data-admin-id="${a.id}" data-actif="${a.actif?'0':'1'}">${a.actif?'Désactiver':'Activer'}</button></td></tr>`).join('')||'<tr><td>Aucun administrateur ajouté.</td></tr>';
+ $('admin-rows').innerHTML=data.administrateurs.map(a=>`<tr><td>${esc(a.identifiant)}</td><td>${a.actif?'Actif':'Désactivé'}</td><td><button type="button" class="secondary" data-admin-id="${a.id}" data-actif="${a.actif?'0':'1'}">${a.actif?'Désactiver':'Activer'}</button> <button type="button" class="secondary danger" data-admin-supprimer="${a.id}" data-nom="${esc(a.identifiant)}">Supprimer</button></td></tr>`).join('')||'<tr><td>Aucun administrateur ajouté.</td></tr>';
 }
 $('admin-rows').addEventListener('click',async e=>{
+ const s=e.target.closest('[data-admin-supprimer]');
+ if(s){
+  if(!confirm(`Supprimer le compte administrateur « ${s.dataset.nom} » ? Ses sessions ouvertes seront fermées.`))return;
+  try{await api('administrateurs/'+s.dataset.adminSupprimer,'DELETE');await chargerAdministrateurs();notice('Administrateur supprimé.')}catch(error){notice(error.message,true)}
+  return;
+ }
  const b=e.target.closest('[data-admin-id]');if(!b)return;
  try{await api('administrateurs/'+b.dataset.adminId+'/statut','POST',{actif:b.dataset.actif==='1'});await chargerAdministrateurs();notice('Administrateur mis à jour.')}catch(error){notice(error.message,true)}
 });
@@ -536,7 +611,6 @@ $('admin-form').onsubmit=async e=>{
  e.preventDefault();
  try{await api('administrateurs','POST',{identifiant:$('admin-id').value.trim(),mot_de_passe:$('admin-pass').value});$('admin-form').reset();await chargerAdministrateurs();notice('Administrateur ajouté.')}catch(error){notice(error.message,true)}
 };
-chargerAdministrateurs().catch(e=>notice(e.message,true));
 })();
 
 /* Saisie des prix : « 174000 » devient « 174 000,00 » en quittant le champ. */
