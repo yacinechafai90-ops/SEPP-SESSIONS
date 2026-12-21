@@ -442,7 +442,7 @@ def installer(app, srv):
         data=request.get_json(silent=True) or {}
         expected,_=session_templates.source('discounts')
         # 6, 12 et 18 mois obligatoires ; 24 mois accepté en plus (remise de la formule 24 mois).
-        cles=set(data)-{'scope'} if isinstance(data,dict) else set()
+        cles=set(data)-{'scope','cibles'} if isinstance(data,dict) else set()
         if not isinstance(data,dict) or data.get('scope','selected') not in PORTEES or not set(expected)<=cles or not cles<=set(expected)|{'24 Months'}:
             return jsonify(erreur='Remises ou portée invalides.'),400
         row={key:data[key] for key in cles}
