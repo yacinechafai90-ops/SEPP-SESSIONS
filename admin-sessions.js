@@ -239,6 +239,7 @@ function rendreTableau(lignes){
 let tableauTri={col:null,sens:1};
 const valeurTri=(tr,col)=>{const champ=champDeLigne(tr,col);return champ?valeurCellule(champ):''};
 const nombreTri=v=>parseFloat(v.replace(/\s/g,'').replace(',','.'))||0;
+const comparateurTexteTri=new Intl.Collator('fr',{numeric:true,sensitivity:'base'});
 function trierTableau(col){
  tableauTri=tableauTri.col===col?{col,sens:-tableauTri.sens}:{col,sens:1};
  const tbody=$('grille').tBodies[0];
@@ -247,7 +248,9 @@ function trierTableau(col){
  lignes.sort((a,b)=>{
   const x=valeurTri(a,col),y=valeurTri(b,col);
   if(x===''||y==='')return (x==='')-(y==='');
-  const c=nombres?nombreTri(x)-nombreTri(y):x.localeCompare(y,'fr',{numeric:true,sensitivity:'base'});
+  // Comme Excel, compare les suites de chiffres à l'intérieur du texte comme des nombres :
+  // « Front 7 », « Front 8 », puis « Front 10 ». Ignore aussi casse et accents.
+  const c=nombres?nombreTri(x)-nombreTri(y):comparateurTexteTri.compare(x,y);
   return c*tableauTri.sens;
  });
  lignes.forEach(tr=>tbody.appendChild(tr));
