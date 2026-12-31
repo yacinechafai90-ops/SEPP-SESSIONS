@@ -849,7 +849,9 @@ def photo_session(nom):
         with ouvrir_connexion(NOM_BASE) as cn:
             row=cn.execute('SELECT contenu,mime FROM public.photos_session WHERE chemin=%s',(chemin,)).fetchone()
         if row:
-            return Response(bytes(row['contenu']),mimetype=row['mime'])
+            from io import BytesIO
+            from flask import send_file
+            return send_file(BytesIO(bytes(row['contenu'])), mimetype=row['mime'], conditional=True)
     abort(404)
 
 

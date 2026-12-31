@@ -544,12 +544,11 @@ home = function () {
   const slides = bannieresSite.length
     ? bannieresSite.map((b) => ({ src: b.image, alt: b.titre || 'Bannière Samsung' }))
     : slidesDefaut;
+  const remiseMinimum = Number(window.CATALOGUE?.remise_minimum ?? 3);
 
   section.innerHTML = `
     <div class="tv-art" aria-label="Bannières Samsung">
-      <img class="tv-carousel-image is-visible"
-        src="${slides[0].src}" alt="${slides[0].alt}">
-
+      <span class="tv-carousel-image"></span>
       <div class="tv-carousel-controls" role="tablist"
         aria-label="Choisir une bannière">
         ${slides.map((slide, i) => `
@@ -572,16 +571,18 @@ home = function () {
         'سامسونج، لحياتك اليومية.'
       )}</h1>
 
-      <div class="promo-smartthings">
-        <img src="assets/smartthings-promo.png" alt="SmartThings" width="120" height="70">
-        <div>
-          <span>${L('Promotion SmartThings', 'عرض SmartThings')}</span>
-          <strong>${L(
-            `Achetez ${window.CATALOGUE?.remise_minimum || 3} produits et profitez d'une remise sur vos mensualités.`,
-            `اشترِ ${window.CATALOGUE?.remise_minimum || 3} منتجات واستفد من خصم على أقساطك الشهرية.`
-          )}</strong>
+      ${remiseMinimum > 0 ? `
+        <div class="promo-smartthings">
+          <img src="assets/smartthings-promo.png" alt="SmartThings" width="120" height="70">
+          <div>
+            <span>${L('Promotion SmartThings', 'عرض SmartThings')}</span>
+            <strong>${L(
+              `Achetez ${remiseMinimum} produits et profitez d'une remise sur vos mensualités.`,
+              `اشترِ ${remiseMinimum} منتجات واستفد من خصم على أقساطك الشهرية.`
+            )}</strong>
+          </div>
         </div>
-      </div>
+      ` : ''}
 
       <div class="hero-actions">
         <a class="button hero-cta-catalogue" href="#/catalogue">
@@ -595,42 +596,43 @@ home = function () {
     </div>
   `;
 
-  const image = section.querySelector('.tv-carousel-image');
+  let media = section.querySelector('.tv-carousel-image');
   const dots = [...section.querySelectorAll('[data-tv-slide]')];
-  let active = 0;
-
-  const show = i => {
-    active = (i + slides.length) % slides.length;
-    image.classList.remove('is-visible');
-
-    setTimeout(() => {
-      image.src = slides[active].src;
-      image.alt = slides[active].alt;
-      image.classList.add('is-visible');
-    }, 180);
-
-    dots.forEach((dot, n) => {
-      dot.setAttribute('aria-current', n === active ? 'true' : 'false');
-    });
-  };
-
-  dots.forEach(dot => {
-    dot.addEventListener('click', () => {
-      show(Number(dot.dataset.tvSlide));
-
-      clearInterval(window.samsungHomeCarouselTimer);
-
-      window.samsungHomeCarouselTimer = setInterval(
-        () => show(active + 1),
-        6000
-      );
-    });
-  });
-
-  window.samsungHomeCarouselTimer = setInterval(
-    () => show(active + 1),
-    6000
-  );
+  function show(index) {
+    clearTimeout(window.samsungHomeCarouselTimer);
+    if (media.tagName === 'VIDEO') media.pause();
+    const slide = slides[index];
+    const video = /[.](mp4|webm)(?:[?#]|$)/i.test(slide.src);
+    const el = document.createElement(video ? 'video' : 'img');
+    el.className = 'tv-carousel-image is-visible';
+    const next = () => {
+      if (media === el && el.isConnected && slides.length > 1) show((index + 1) % slides.length);
+    };
+    function schedule() {
+      if (media !== el || slides.length < 2) return;
+      clearTimeout(window.samsungHomeCarouselTimer);
+      window.samsungHomeCarouselTimer = setTimeout(next, 6000);
+    }
+    media.replaceWith(el);
+    media = el;
+    dots.forEach((dot,n) => dot.setAttribute('aria-current', String(n === index)));
+    if (video) {
+      el.setAttribute('aria-label',slide.alt);
+      el.muted = true;
+      el.playsInline = true;
+      el.loop = slides.length === 1;
+      el.onended = next;
+      el.onerror = schedule;
+      el.src = slide.src;
+      el.play().catch(() => { el.controls = true; schedule(); });
+    } else {
+      el.alt = slide.alt;
+      el.src = slide.src;
+      schedule();
+    }
+  }
+  dots.forEach((dot,i) => dot.addEventListener('click', () => show(i)));
+  show(0);
 };
 
 function artCrop(source, x, y, w, h, iw = 499, ih = 881) {
@@ -1168,7 +1170,8 @@ function bucketTotals() {
     0
   );
 
-  const eligible = count >= (Number(window.CATALOGUE?.remise_minimum) || 3);
+  const remiseMinimum = Number(window.CATALOGUE?.remise_minimum ?? 3);
+  const eligible = remiseMinimum > 0 && count >= remiseMinimum;
 
   return {
     cash: total('cash'),

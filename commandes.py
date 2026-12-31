@@ -63,7 +63,7 @@ def installer(app, srv):
         donnees = request.get_json(silent=True) or {}
         try:
             nom = texte(donnees.get('nom'), 120, 'Nom')
-            entreprise = texte(donnees.get('entreprise'), 160, "Nom de l'entreprise")
+            
             ville = texte(donnees.get('ville'), 80, 'Ville')
             telephone = texte(donnees.get('telephone'), 30, 'Téléphone')
             boutique = texte(donnees.get('boutique'), 120, 'BrandShop')
@@ -75,7 +75,9 @@ def installer(app, srv):
             if not isinstance(lignes_envoyees, list) or not 1 <= len(lignes_envoyees) <= 50:
                 raise ValueError('Sélection vide ou trop longue.')
             # Les prix sont recalculés côté serveur, à partir des offres de cette session.
-            offres = {p['reference']: p for p in acces_utilisateurs.appliquer_offre(srv, srv['charger_catalogue'](), uid)['products']}
+            catalogue_session = acces_utilisateurs.appliquer_offre(srv, srv['charger_catalogue'](), uid)
+            entreprise = catalogue_session['entreprise']
+            offres = {p['reference']: p for p in catalogue_session['products']}
             lignes, comptant = [], Decimal('0')
             for ligne in lignes_envoyees:
                 reference = texte(ligne.get('reference'), 60, 'Référence')
@@ -87,6 +89,14 @@ def installer(app, srv):
                 lignes.append({'reference': reference, 'nom': offres[reference]['name'], 'qty': quantite, 'prix': float(prix)})
         except (ValueError, TypeError) as exc:
             return jsonify(erreur=str(exc)), 400
+        # La remise par quantité concerne uniquement un paiement comptant.
+        if duree == 'cash':
+            quantite_totale = sum(ligne['qty'] for ligne in lignes)
+            paliers = catalogue_session.get('promotions_comptant', [])
+            palier = max((p for p in paliers if int(p.get('quantity', 0)) <= quantite_totale), key=lambda p: int(p['quantity']), default=None)
+            if palier:
+                remise = Decimal(str(palier.get('discount', 0)))
+                comptant *= Decimal('1') - remise / Decimal('100')
         # Montants arrondis à la centaine, comme sur le bon imprimé.
         comptant = (comptant / 100).to_integral_value(rounding=ROUND_HALF_UP) * 100
         mensualite = (mensualite / 100).to_integral_value(rounding=ROUND_HALF_UP) * 100
@@ -97,6 +107,13 @@ def installer(app, srv):
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,%s) RETURNING id''',
                 (uid, nom, entreprise, ville, telephone, boutique, duree, json.dumps(lignes, ensure_ascii=False), comptant, mensualite)).fetchone()
         return jsonify(ok=True, id=row['id'], montant_comptant=float(comptant)), 201
+
+    @app.get('/admin/api/impressions')
+    def impressions():
+        with connexion() as cn:
+            preparer_table(cn)
+            rows=cn.execute('SELECT id, cree_le, nom, entreprise, telephone FROM public.commandes_bon ORDER BY cree_le DESC').fetchall()
+        return jsonify(commandes=[dict(r,iso=r['cree_le'].isoformat()) for r in rows])
 
     @app.get('/admin/api/commandes')
     def lister_commandes():

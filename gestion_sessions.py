@@ -292,7 +292,7 @@ def installer(app, srv):
     def session_details(uid):
         cat=srv['charger_catalogue']()
         with connexion() as cn:
-            user=cn.execute('SELECT id,identifiant,actif,tous_brandshops,formules_autorisees,remise_minimum,updated_at,last_modified_by FROM public.utilisateurs_catalogue WHERE id=%s',(uid,)).fetchone()
+            user=cn.execute('SELECT id,identifiant,actif,tous_brandshops,formules_autorisees,remise_minimum,promotions_comptant,updated_at,last_modified_by FROM public.utilisateurs_catalogue WHERE id=%s',(uid,)).fetchone()
             if not user: return jsonify(erreur='Session introuvable.'),404
             products=cn.execute('SELECT reference,prix_offre,actif FROM public.offres_utilisateur WHERE utilisateur_id=%s ORDER BY reference',(uid,)).fetchall()
             shops=cn.execute('SELECT brandshop_id,actif,nom_personnalise,ville_personnalisee,adresse_personnalisee,mobile_personnalise FROM public.brandshops_utilisateur WHERE utilisateur_id=%s',(uid,)).fetchall()
@@ -317,6 +317,31 @@ def installer(app, srv):
                 row=cn.execute('UPDATE public.offres_utilisateur SET actif=%s WHERE utilisateur_id=%s AND reference=%s RETURNING reference',(value,target,reference)).fetchone()
                 changed+=bool(row)
         return jsonify(ok=True,updated=changed) if changed else (jsonify(erreur='Produit introuvable.'),404)
+
+    @app.put('/admin/api/sessions/<int:uid>/banner-order')
+    def banner_order(uid):
+        ids = (request.get_json() or {}).get('ids')
+        if not isinstance(ids,list) or any(type(i)!=int for i in ids) or len(ids)>10:
+            return jsonify(erreur='Ordre invalide.'),400
+        with connexion() as cn:
+            rows=cn.execute("SELECT id FROM public.bannieres_accueil WHERE utilisateur_id=%s AND statut <> 'supprimé' FOR UPDATE",(uid,)).fetchall()
+            if sorted(ids)!=sorted(r['id'] for r in rows):
+                return jsonify(erreur='Liste modifiée, rechargez les bannières.'),409
+            for n,i in enumerate(ids,1):
+                cn.execute('UPDATE public.bannieres_accueil SET ordre=%s WHERE utilisateur_id=%s AND id=%s',(n,uid,i))
+        return jsonify(ok=True)
+
+    @app.post('/admin/api/sessions/<int:uid>/products/remove')
+    def remove_many(uid):
+        data=request.get_json() or {}
+        refs=data.get('refs')
+        if not isinstance(refs,list) or not refs or any(not isinstance(r,str) or not r for r in refs):
+            return jsonify(erreur='Sélection invalide.'),400
+        with connexion() as cn:
+            ids=scope_ids(cn,uid,data.get('scope','selected'))
+            if not ids: return jsonify(erreur='Portée invalide.'),400
+            cn.execute('DELETE FROM public.offres_utilisateur WHERE utilisateur_id=ANY(%s) AND reference=ANY(%s)',(ids,refs))
+        return jsonify(ok=True)
 
     @app.delete('/admin/api/sessions/<int:uid>/products/<reference>')
     def product_delete(uid,reference):
@@ -472,13 +497,41 @@ def installer(app, srv):
         data=request.get_json(silent=True) or {}
         try: valeur=int(str(data.get('valeur')).strip())
         except (TypeError,ValueError): return jsonify(erreur="Indiquez un nombre entier d'articles."),400
-        if not 1<=valeur<=99: return jsonify(erreur="Le nombre d'articles doit être entre 1 et 99."),400
+        if not 0<=valeur<=99: return jsonify(erreur="Le nombre d'articles doit être entre 0 et 99."),400
         if data.get('scope','selected') not in PORTEES: return jsonify(erreur='Portée invalide.'),400
         with connexion() as cn:
             ids=scope_ids(cn,uid,data.get('scope','selected'))
             if not ids: return jsonify(erreur='Session introuvable.'),404
             cn.execute('UPDATE public.utilisateurs_catalogue SET remise_minimum=%s, updated_at=now(), last_modified_by=%s WHERE id = ANY(%s)',(valeur,auteur(),ids))
         return jsonify(ok=True,sessions=len(ids))
+
+    @app.put('/admin/api/sessions/<int:uid>/cash-promotions')
+    def cash_promotions_session(uid):
+        data=request.get_json(silent=True) or {}
+        tiers=data.get('tiers')
+        if not isinstance(tiers,list) or len(tiers)>50 or data.get('scope','selected') not in PORTEES:
+            return jsonify(erreur='Liste de paliers ou portée invalide.'),400
+        propres=[]
+        quantites=set()
+        try:
+            for tier in tiers:
+                if not isinstance(tier,dict): raise ValueError
+                quantite=tier.get('quantity')
+                remise=tier.get('discount')
+                if type(quantite) is not int or not 1<=quantite<=999: raise ValueError
+                remise=Decimal(str(remise).replace(',','.'))
+                if not remise.is_finite() or not Decimal('0')<=remise<=Decimal('100'): raise ValueError
+                if quantite in quantites: return jsonify(erreur=f'La quantité {quantite} apparaît plusieurs fois.'),400
+                quantites.add(quantite)
+                propres.append({'quantity':quantite,'discount':float(remise)})
+        except (ValueError,InvalidOperation,TypeError):
+            return jsonify(erreur='Chaque palier doit avoir une quantité entière de 1 à 999 et une remise de 0 à 100 %.') ,400
+        propres.sort(key=lambda tier:tier['quantity'])
+        with connexion() as cn:
+            ids=scope_ids(cn,uid,data.get('scope','selected'))
+            if not ids: return jsonify(erreur='Session introuvable.'),404
+            cn.execute('UPDATE public.utilisateurs_catalogue SET promotions_comptant=%s::jsonb, updated_at=now(), last_modified_by=%s WHERE id = ANY(%s)',(json.dumps(propres),auteur(),ids))
+        return jsonify(ok=True,sessions=len(ids),tiers=propres)
 
     @app.post('/admin/api/sessions/<int:uid>/import/<kind>')
     def import_template(uid,kind):

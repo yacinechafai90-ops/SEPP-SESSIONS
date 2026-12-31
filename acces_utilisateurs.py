@@ -19,6 +19,7 @@ def preparer_base(srv):
         # Formules visibles pour ce compte : « 6,12,18 » ; vide ou NULL = toutes les formules.
         cn.execute('ALTER TABLE public.utilisateurs_catalogue ADD COLUMN IF NOT EXISTS formules_autorisees text')
         cn.execute('ALTER TABLE public.utilisateurs_catalogue ADD COLUMN IF NOT EXISTS remise_minimum integer')
+        cn.execute("ALTER TABLE public.utilisateurs_catalogue ADD COLUMN IF NOT EXISTS promotions_comptant jsonb NOT NULL DEFAULT '[]'::jsonb")
         # Formule 24 mois : colonne de prix ajoutee si absente ; prix = 18 mois + 35 % tant qu'aucun prix n'est saisi.
         cn.execute('ALTER TABLE public.items ADD COLUMN IF NOT EXISTS facilite_24_mois text')
         lignes = cn.execute('''SELECT reference, facilite_18_mois FROM public.items
@@ -58,7 +59,7 @@ def appliquer_offre(srv, catalogue, utilisateur_id):
     with srv['ouvrir_connexion'](srv['NOM_BASE']) as cn:
         lignes = cn.execute('''SELECT reference, prix_offre FROM public.offres_utilisateur
                                WHERE utilisateur_id = %s AND actif = true''', (utilisateur_id,)).fetchall()
-        compte = cn.execute('SELECT tous_brandshops, formules_autorisees, remise_minimum FROM public.utilisateurs_catalogue WHERE id = %s', (utilisateur_id,)).fetchone()
+        compte = cn.execute('SELECT identifiant, tous_brandshops, formules_autorisees, remise_minimum, promotions_comptant FROM public.utilisateurs_catalogue WHERE id = %s', (utilisateur_id,)).fetchone()
         bannieres_compte = cn.execute("SELECT image, titre FROM public.bannieres_accueil WHERE utilisateur_id = %s AND statut = 'actif' ORDER BY ordre", (utilisateur_id,)).fetchall()
         boutiques = cn.execute('SELECT brandshop_id, nom_personnalise, ville_personnalisee, adresse_personnalisee, mobile_personnalise FROM public.brandshops_utilisateur WHERE utilisateur_id = %s AND actif = true', (utilisateur_id,)).fetchall()
         session_data = session_templates.snapshot(cn, utilisateur_id)
@@ -67,7 +68,9 @@ def appliquer_offre(srv, catalogue, utilisateur_id):
     if bannieres_compte:
         catalogue['bannieres'] = [{'image': b['image'], 'titre': b['titre'] or ''} for b in bannieres_compte]
     # Nombre d'articles a partir duquel la remise s'applique (3 par defaut).
-    catalogue['remise_minimum'] = int(compte['remise_minimum']) if compte and compte['remise_minimum'] else 3
+    catalogue['remise_minimum'] = int(compte['remise_minimum']) if compte and compte['remise_minimum'] is not None else 3
+    catalogue['promotions_comptant'] = compte['promotions_comptant'] if compte and compte['promotions_comptant'] else []
+    catalogue['entreprise'] = compte['identifiant']
     offres = {str(l['reference']).strip(): l['prix_offre'] for l in lignes}
     produits = []
     for produit in catalogue['products']:

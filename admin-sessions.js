@@ -11,7 +11,7 @@ const scopeText=()=>scope()==='all'?'toutes les sessions existantes':scope()==='
 const confirmScope=action=>scope()==='selected'||confirm(`${action} pour ${scopeText()} ?`);
 const notice=(text,error=false)=>{$('notice').textContent=text;$('notice').className=error?'error':'ok'};
 // Routes par session qui reçoivent la portée (selected / all) côté serveur.
-const ROUTES_PORTEE=/^sessions\/\d+\/(products|shops|specs|discounts|formules|import|remise-minimum|tableau)(\/|$)/;
+const ROUTES_PORTEE=/^sessions\/\d+\/(products|shops|specs|discounts|formules|import|remise-minimum|cash-promotions|tableau)(\/|$)/;
 async function api(path,method='GET',body){
  if(method!=='GET'&&ROUTES_PORTEE.test(path)){
   if(scope()==='chosen'&&!cibles.size)throw Error('Cochez au moins une session dans « Sessions choisies ».');
@@ -30,7 +30,7 @@ async function users(preferred){
  const data=await api('sessions');state.users=data.comptes;
  const current=preferred??$('session-select').value;
  $('session-select').innerHTML='<option value="">Sélectionner une session</option>'+state.users.map(u=>`<option value="${u.id}">${esc(u.identifiant)}${u.actif?'':' (désactivée)'}</option>`).join('');
- $('session-select').value=String(current);
+ $('session-select').value=String(current);clientsList();
  rendreCibles();
  await details();
 }
@@ -38,10 +38,12 @@ async function users(preferred){
 async function details(){
  const id=uid();
  for(const key of ['edit-session','toggle-session','delete-session'])$(key).disabled=!id;
- $('workspace').hidden=!id;
+ $('workspace').hidden=!id||$('session-card').hidden;
  if(!id){state.detail=null;state.banners=[];$('session-state').textContent='Sélectionnez une session pour voir ses données.';chargerTableau();return}
  chargerTableau();
- state.detail=await api('sessions/'+id+'/details');
+ const detail=await api('sessions/'+id+'/details');
+ if(id!==uid())return;
+ state.detail=detail;
  $('session-state').textContent=state.detail.user.actif?'Session active':'Session désactivée';
  $('toggle-session').title=state.detail.user.actif?'Désactiver la session':'Activer la session';
  $('remise-min').value=state.detail.user.remise_minimum??3;
@@ -55,12 +57,13 @@ function render(){
  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===state.tab));
   const d=state.detail;
  const assigned=Object.fromEntries(d.shops.map(s=>[s.brandshop_id,s]));const visible=d.user.tous_brandshops?d.all_shops:d.all_shops.filter(s=>assigned[s.id]);
- $('shop-rows').innerHTML=visible.length?visible.map(s=>{const a=assigned[s.id]||{},active=d.user.tous_brandshops||a.actif;return `<tr><td>${esc(a.nom_personnalise||s.name)}</td><td>${esc(a.ville_personnalisee||s.city)}</td><td>${esc(a.adresse_personnalisee||s.address)}</td><td>${s.mapsUrl?`<a href="${esc(s.mapsUrl)}" target="_blank" rel="noopener noreferrer">Ouvrir ↗</a>`:'—'}</td><td><span class="badge ${active?'':'off'}">${active?'Actif':'Inactif'}</span></td><td class="actions">${icon('edit','Modifier le brandshop',s.id)}${icon('toggle',active?'Désactiver':'Activer',s.id)}${icon('delete','Retirer le brandshop',s.id)}</td></tr>`}).join(''):'<tr><td colspan="6" class="empty">Aucun brandshop attribué.</td></tr>';
+ $('shop-rows').innerHTML=visible.length?visible.map(s=>{const a=assigned[s.id]||{},active=d.user.tous_brandshops||a.actif;return `<tr><td>${esc(a.nom_personnalise||s.name)}</td><td>${esc(a.ville_personnalisee||s.city)}</td><td>${esc(a.mobile_personnalise||s.phone)}</td><td>${esc(s.email)}</td><td>${s.mapsUrl?`<a href="${esc(s.mapsUrl)}" target="_blank" rel="noopener noreferrer">Ouvrir ↗</a>`:'—'}</td><td class="actions">${icon('edit','Modifier le brandshop',s.id)}${icon('toggle',active?'Désactiver':'Activer',s.id)}${icon('delete','Retirer le brandshop',s.id)}</td></tr>`}).join(''):'<tr><td colspan="6" class="empty">Aucun brandshop attribué.</td></tr>';
  $('spec-content').innerHTML=Object.keys(d.specs).length?Object.entries(d.specs).map(([ref,values])=>`<article class="spec-card"><div class="heading"><h3>${esc(ref)}</h3>${icon('edit','Modifier la fiche',ref)}</div>${Object.entries(values).map(([k,v])=>`<div><strong>${esc(k)} :</strong> ${esc(v)}</div>`).join('')}</article>`).join(''):'<p class="empty">Aucune fiche technique pour cette session.</p>';
  const autorisees=(d.user.formules_autorisees||'cash,6,12,18,24').split(',');
  document.querySelectorAll('input[name=formule]').forEach(c=>c.checked=autorisees.includes(c.value));
  for(const months of [6,12,18,24])$('discount-'+months).value=d.discount_rows?.rates?.[months+' Months']??d.discount?.[months]??'';
- $('discount-content').innerHTML='';
+ rendrePaliersComptant(d.user.promotions_comptant||[]);
+ $('discount-content').innerHTML='';sheets();
  majPortee();
 }
 
@@ -161,7 +164,7 @@ $('spec-form').onsubmit=async e=>{e.preventDefault();try{
 /* --- Remises : minimum d'articles et pourcentages --- */
 $('remise-min-form').onsubmit=async e=>{e.preventDefault();try{
  const valeur=Number($('remise-min').value);
- if(!Number.isInteger(valeur)||valeur<1||valeur>99)throw Error('Entrez un nombre entier entre 1 et 99.');
+ if(!Number.isInteger(valeur)||valeur<0||valeur>99)throw Error('Entrez un nombre entier entre 0 et 99.');
  if(!confirmScope('Enregistrer ce nombre minimum d’articles'))return;
  await api('sessions/'+uid()+'/remise-minimum','PUT',{valeur});
  await details();notice('Minimum d’articles enregistré pour '+scopeText()+'.');
@@ -170,6 +173,35 @@ $('discount-form').onsubmit=async e=>{e.preventDefault();try{
  if(!confirmScope('Enregistrer ces remises'))return;
  await api('sessions/'+uid()+'/discounts/manual','PUT',{'6 Months':$('discount-6').value,'12 Months':$('discount-12').value,'18 Months':$('discount-18').value,'24 Months':$('discount-24').value});
  await details();notice('Remises enregistrées pour '+scopeText()+'.');
+}catch(error){notice(error.message,true)}};
+
+function lignePalierComptant(palier={}){
+ return `<div class="cash-promo-tier"><label>À partir de (produits)<input data-cash-quantity type="number" min="1" max="999" step="1" value="${esc(palier.quantity??'')}" required></label><label>Remise comptant (%)<input data-cash-discount type="number" min="0" max="100" step="0.01" value="${esc(palier.discount??'')}" required></label><button type="button" class="secondary" data-remove-cash-tier aria-label="Supprimer ce palier">Supprimer</button></div>`;
+}
+function rendrePaliersComptant(paliers){
+ $('cash-promotion-tiers').innerHTML=paliers.length?paliers.map(lignePalierComptant).join(''):'<p class="empty">Aucun palier comptant. Ajoutez une quantité et son pourcentage de remise.</p>';
+}
+$('cash-promotion-add').onclick=()=>{
+ if(!$('cash-promotion-tiers').querySelector('.cash-promo-tier'))$('cash-promotion-tiers').innerHTML='';
+ $('cash-promotion-tiers').insertAdjacentHTML('beforeend',lignePalierComptant());
+ $('cash-promotion-tiers').lastElementChild.querySelector('[data-cash-quantity]').focus();
+};
+$('cash-promotion-tiers').onclick=e=>{
+ if(!e.target.closest('[data-remove-cash-tier]'))return;
+ e.target.closest('.cash-promo-tier').remove();
+ if(!$('cash-promotion-tiers').querySelector('.cash-promo-tier'))rendrePaliersComptant([]);
+};
+$('cash-promotion-form').onsubmit=async e=>{e.preventDefault();try{
+ const tiers=[...$('cash-promotion-tiers').querySelectorAll('.cash-promo-tier')].map(row=>({
+  quantity:Number(row.querySelector('[data-cash-quantity]').value),
+  discount:Number(row.querySelector('[data-cash-discount]').value)
+ }));
+ if(tiers.some(t=>!Number.isInteger(t.quantity)||t.quantity<1||t.quantity>999||!Number.isFinite(t.discount)||t.discount<0||t.discount>100))throw Error('Chaque palier exige une quantité de 1 à 999 et une remise de 0 à 100 %.');
+ if(new Set(tiers.map(t=>t.quantity)).size!==tiers.length)throw Error('Chaque quantité doit être unique.');
+ tiers.sort((a,b)=>a.quantity-b.quantity);
+ if(!confirmScope('Enregistrer les paliers de remise comptant'))return;
+ await api('sessions/'+uid()+'/cash-promotions','PUT',{tiers});
+ await details();notice('Paliers de remise comptant enregistrés pour '+scopeText()+'.');
 }catch(error){notice(error.message,true)}};
 
 /* --- Offres de paiement --- */
@@ -207,6 +239,7 @@ function ajouterProduit(){
  const tr=tbody.lastElementChild;
  tr.querySelectorAll('td').forEach(td=>td.classList.add('modifie'));
  majRangs();majBarreTableau();appliquerFiltres();
+ tr.classList.remove('masquee');
  tr.querySelector('input[data-col="REFERENCE "]').focus();
 }
 function ligneTableau(valeurs,nouveau=false){
@@ -281,6 +314,7 @@ async function chargerTableau(){
  }
  try{
   const data=await api('sessions/'+id+'/tableau');
+  if(id!==uid())return;
   tableauColonnes=data.colonnes;
   rendreTableau(data.lignes);
   $('tableau-info').textContent=data.lignes.length+' produit(s)';
@@ -305,6 +339,9 @@ async function enregistrerTableau(){
   const result=await api('sessions/'+uid()+'/tableau','PUT',{lignes,scope:scope()});
   notice(result.lignes+' produit(s) enregistré(s) pour '+scopeText()+'.');
   await details();
+  const added=new Set(nouvelles.map(l=>l['REFERENCE ']));
+  const absent=sheets().filter(p=>added.has(p.reference));
+  if(absent.length)notice(absent.length+' nouveau(x) produit(s) sans fiche technique. Cliquez sur « sans fiche » pour compléter.');
  }catch(error){notice(error.message,true)}
 }
 $('tableau-enregistrer').onclick=enregistrerTableau;
@@ -343,13 +380,11 @@ async function supprimerProduits(trs){
  trs.filter(tr=>tr.dataset.nouveau==='1').forEach(tr=>tr.remove());
  let supprimes=0;
  try{
-  for(const ref of refs){
-   await api('sessions/'+uid()+'/products/'+encodeURIComponent(ref),'DELETE');
-   supprimes++;
-  }
+  if(refs.length)await api('sessions/'+uid()+'/products/remove','POST',{refs});
+  supprimes=refs.length;
   notice(trs.length+' produit(s) supprimé(s) pour '+scopeText()+'.');
  }catch(error){notice(error.message+' ('+supprimes+' supprimé(s) avant l’erreur.)',true)}
- await chargerTableau();
+ await details();
 }
 $('tableau-supprimer').onclick=()=>supprimerProduits(selectionnees());
 $('grille').addEventListener('click',e=>{const b=e.target.closest('.supprimer-ligne');if(b)supprimerProduits([b.closest('tr')])});
@@ -478,13 +513,14 @@ function renderBanners(){
   const src='/'+String(b.image??'').split('/').map(encodeURIComponent).join('/');
   const badge=`<span class="badge ${b.statut==='actif'?'':'off'}">${esc(b.statut)}</span>`;
   const bascule=supprime?icon('toggle','Restaurer la bannière (actif)',b.id):icon('toggle',b.statut==='actif'?'Désactiver la bannière':'Activer la bannière',b.id);
-  return `<tr><td><img class="thumb" src="${esc(src)}" alt="${esc(b.titre||'')}"></td><td>${esc(b.titre||'')}</td><td>${supprime?'—':esc(b.ordre)}</td><td>${badge}</td><td class="actions">${icon('edit','Modifier la bannière',b.id)}${bascule}${supprime?'':icon('delete','Supprimer la bannière',b.id)}</td></tr>`;
+  return `<tr ${supprime?'':'draggable="true" data-bid="'+b.id+'"'}><td>${supprime?'':'⠿ '}${/[.](mp4|webm)$/i.test(src)?`<video class="thumb" src="${esc(src)}" muted controls playsinline preload="metadata"></video>`:`<img draggable="false" class="thumb" src="${esc(src)}" alt="${esc(b.titre||'')}">` }</td><td>${esc(b.titre||'')}</td><td>${supprime?'—':esc(b.ordre)}</td><td>${badge}</td><td class="actions">${icon('edit','Modifier la bannière',b.id)}${bascule}${supprime?'':icon('delete','Supprimer la bannière',b.id)}</td></tr>`;
  }).join(''):'<tr><td colspan="5" class="empty">Aucune bannière pour cette session. Le site affiche les bannières communes.</td></tr>';
 }
 async function chargerBannieres(){
  const id=uid();
  if(!id){state.banners=[];return}
  const data=await api(BANNIERES);
+ if(id!==uid())return;
  state.banners=data.lignes.filter(b=>Number(b.utilisateur_id)===id);
  renderBanners();
 }
@@ -526,7 +562,7 @@ $('banner-form').onsubmit=async e=>{
  }
  try{
   let image=edition?edition.image:null;
-  if(fichier){const donnees=new FormData();donnees.append('photo',fichier);({chemin:image}=await api('photo','POST',donnees))}
+  if(fichier){const donnees=new FormData();donnees.append('photo',fichier);donnees.append('banner','1');({chemin:image}=await api('photo','POST',donnees))}
   const titre=$('banner-title').value.trim(),ordre=Number($('banner-order').value);
   if(edition){
    await api(BANNIERES,'PUT',{cle:edition.id,valeurs:{image,titre,ordre,statut:edition.statut,utilisateur_id:uid()}});
@@ -598,6 +634,11 @@ $('groupe-tout').onclick=()=>{sessionsFiltrees().forEach(u=>cibles.add(u.id));re
 $('groupe-vider').onclick=()=>{cibles.clear();rendreCibles()};
 // Bannières : portée verrouillée sur la session unique. Autres onglets : bouton selon la portée.
 function majPortee(){
+ const mode=scope();
+ $('scope-summary').dataset.mode=mode;
+ $('scope-caption').textContent='Modifications · '+(mode==='all'?'Toutes les sessions existantes':mode==='chosen'?'Groupe de sessions ('+cibles.size+')':'Session unique');
+ $('scope-done').disabled=!cibles.size;
+ $('scope-toggle').disabled=mode==='chosen'&&!cibles.size&&!$('scope-options').hidden;
  const bannieres=state.tab==='banners';
  document.querySelectorAll('input[name="change-scope"]').forEach(r=>{r.disabled=false});
  const m=scope();
@@ -612,7 +653,20 @@ function majPortee(){
  cta.disabled=m==='chosen'&&!n;
  cta.hidden=!['products','discounts','offers'].includes(state.tab);
 }
-document.querySelectorAll('input[name="change-scope"]').forEach(r=>r.addEventListener('change',majPortee));
+function afficherPortee(open){
+ $('scope-options').hidden=!open;
+ $('scope-toggle').setAttribute('aria-expanded',String(open));
+ $('scope-toggle').textContent=open?'Masquer':'Modifier la sélection';
+ if(open&&scope()==='chosen')document.querySelector('.groupe-picker').open=true;
+ majPortee();
+ if(!open)$('scope-toggle').focus();
+}
+$('scope-toggle').onclick=()=>afficherPortee($('scope-options').hidden);
+$('scope-done').onclick=()=>afficherPortee(false);
+document.querySelectorAll('input[name="change-scope"]').forEach(r=>{
+ r.addEventListener('click',()=>afficherPortee(r.value==='chosen'));
+ r.addEventListener('change',majPortee);
+});
 $('save-cta').onclick=()=>{
  if(state.tab==='products'){
   if($('tableau-enregistrer').hidden){notice('Aucune modification à enregistrer.');return}
@@ -627,9 +681,90 @@ let superAdmin=false;
 api('moi').then(m=>{
  $('whoami').innerHTML='Connecté en tant que : <strong>'+esc(m.nom)+'</strong>'+(m.super?' <span class="badge-super">Super Admin</span>':'');
  superAdmin=m.super;
- $('administrateurs').hidden=!m.super;
+ $('staff').hidden=!m.super;
  if(m.super)chargerAdministrateurs().catch(e=>notice(e.message,true));
 }).catch(e=>notice(e.message,true));
+
+const bar=document.createElement('div');
+bar.className='desk';
+bar.innerHTML='<button id="clients">Sessions clients</button><button id="staff" hidden>Administrateurs</button><button id="stats">Tableau de bord</button><span style="flex:1"></span><button id="wide">A · Onglets</button><button id="side">B · Menu latéral</button>';
+$('session-card').before(bar);
+const dashboard=document.createElement('section');
+dashboard.className='card';dashboard.hidden=true;
+bar.after(dashboard);
+function layout(side){
+ document.body.classList.toggle('side',side);
+ $('side').classList.toggle('primary',side);$('wide').classList.toggle('primary',!side);
+ localStorage.setItem('crudLayout',side?'B':'A');
+}
+$('wide').onclick=()=>layout(false);$('side').onclick=()=>layout(true);
+layout(localStorage.getItem('crudLayout')==='B');
+function area(name){
+ $('session-card').hidden=name!=='clients';
+ $('workspace').hidden=name!=='clients'||!uid();
+ $('administrateurs').hidden=name!=='staff'||$('staff').hidden;
+ dashboard.hidden=name!=='stats';
+ for(const id of ['clients','staff','stats'])$(id).classList.toggle('primary',name===id);
+}
+$('clients').onclick=()=>area('clients');$('staff').onclick=()=>area('staff');
+$('stats').onclick=async()=>{
+ area('stats');dashboard.textContent='Chargement…';
+ try{
+ const {commandes}=await api('impressions');
+ dashboard.innerHTML='<h2>Demandes d’impression et PDF</h2><p>Un bon enregistré par demande, y compris si l’impression est ensuite annulée.</p><div class="desk"><input id="findPrint" placeholder="Nom, entreprise ou téléphone"><label>Du <input type=date id="startPrint"></label><label>Au <input type=date id="endPrint"></label></div><h3 id="numbers"></h3><div id="companies" class="desk"></div><div class="table-wrap"><table><thead><tr><th>Bon</th><th>Date</th><th>Nom</th><th>Entreprise</th><th>Téléphone</th></tr></thead><tbody id="logs"></tbody></table></div>';
+ function update(){
+ const list=commandes.filter(c=>{
+ const day=new Date(c.iso).toLocaleDateString('sv-SE');
+ return day>= $('startPrint').value && day<=($('endPrint').value||'9999') && normalize([c.nom,c.entreprise,c.telephone].join(' ')).includes(normalize($('findPrint').value))
+ });
+ const counts=new Map();
+ list.forEach(c=>counts.set(c.entreprise,(counts.get(c.entreprise)||0)+1));
+ $('numbers').textContent=list.length+' bons · '+counts.size+' entreprises · '+new Set(list.map(c=>c.telephone)).size+' téléphones distincts';
+ $('companies').innerHTML=[...counts].sort((a,b)=>b[1]-a[1]).map(([k,n])=>'<span class="badge">'+esc(k)+' · '+n+'</span>').join('');
+ $('logs').innerHTML=list.map(c=>'<tr>'+[c.id,new Date(c.iso).toLocaleString('fr-FR'),c.nom,c.entreprise,c.telephone].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('');
+ }
+ dashboard.oninput=update;update();
+ }catch(e){dashboard.textContent=e.message}
+};
+$('session-select').insertAdjacentHTML('beforebegin','<input id="findClient" type="search" placeholder="Rechercher une session"><select id="sortClient" aria-label="Tri des sessions"><option>A → Z</option><option>Z → A</option><option>Actives en premier</option></select>');
+function clientsList(){
+ const sel=$('session-select'),id=sel.value,mode=$('sortClient').selectedIndex;
+ const list=state.users.filter(u=>String(u.id)===id||normalize(u.identifiant).includes(normalize($('findClient').value)));
+ list.sort((a,b)=>(mode===2&&Number(b.actif)-Number(a.actif))||a.identifiant.localeCompare(b.identifiant,'fr')*(mode===1?-1:1));
+ sel.replaceChildren(new Option('Sélectionner une session',''),...list.map(u=>new Option(u.identifiant+(u.actif?'':' (désactivée)'),u.id)));sel.value=id;
+}
+$('findClient').oninput=clientsList;$('sortClient').onchange=clientsList;
+$('spec-content').insertAdjacentHTML('beforebegin','<div class="desk"><input type=search id="findSpec" placeholder="Référence ou désignation"><button id="missing">Sans fiche</button></div><div id="missingRows"></div>');
+$('tableau-recherche').insertAdjacentHTML('afterend','<button type=button id="quickSpec"></button>');
+let missingOnly=false;
+function sheets(){
+ const d=state.detail;if(!d)return;
+ const names=new Map(d.all_products.map(p=>[p.reference,p.name]));
+ const matches=r=>normalize(r+' '+(names.get(r)||'')).includes(normalize($('findSpec').value));
+ const missing=d.products.filter(p=>!Object.values(d.specs[p.reference]||{}).some(v=>String(v??'').trim()));
+ $('quickSpec').textContent=missing.length+' sans fiche →';
+ $('missing').textContent=missingOnly?'Toutes les fiches':'Sans fiche ('+missing.length+')';
+ $('missingRows').innerHTML=missingOnly?missing.filter(p=>matches(p.reference)).map(p=>'<p><button data-ref="'+esc(p.reference)+'">＋ Créer la fiche</button> '+esc(p.reference)+' · '+esc(names.get(p.reference))+'</p>').join('')||'Aucune fiche manquante.':'';
+ $('spec-content').style.display=missingOnly?'none':'';
+ $('spec-content').querySelectorAll('.spec-card').forEach(el=>el.hidden=!matches(el.querySelector('h3').textContent));
+ return missing;
+}
+$('missingRows').onclick=e=>{if(e.target.dataset.ref)specDialog(e.target.dataset.ref)};
+$('findSpec').oninput=sheets;$('missing').onclick=()=>{missingOnly=!missingOnly;sheets()};
+$('quickSpec').onclick=()=>{missingOnly=true;$('findSpec').value='';state.tab='specs';render();$('findSpec').focus()};
+let drag;
+const banners=$('banner-rows');
+banners.ondragstart=e=>{drag=e.target.closest('tr');e.dataTransfer.setData('text/plain',drag.dataset.bid)};
+banners.ondragover=e=>e.preventDefault();
+banners.ondrop=async e=>{
+ e.preventDefault();const dest=e.target.closest('[data-bid]');
+ if(!dest||!drag||dest===drag||!banners.contains(drag))return;
+ const rows=[...banners.querySelectorAll('[data-bid]')],index=rows.indexOf(dest);
+ rows.splice(rows.indexOf(drag),1);rows.splice(index,0,drag);drag=null;
+ try{await api('sessions/'+uid()+'/banner-order','PUT',{ids:rows.map(r=>Number(r.dataset.bid))});await chargerBannieres();notice('Ordre enregistré.')}catch(err){notice(err.message,true)}
+};
+banners.ondragend=()=>drag=null;
+area('clients');
 
 users().catch(e=>notice(e.message,true));
 

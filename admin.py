@@ -300,11 +300,19 @@ def lister_images(dossier_site):
 
 # --- Photo envoyee depuis l'ordinateur de l'administrateur -----------------
 TAILLE_PHOTO_MAX = 5 * 1024 * 1024  # 5 Mo
+TAILLE_BANNIERE_MAX = 25 * 1024 * 1024
+VIDEOS = (".mp4", ".webm")
 EXT_PHOTOS_ENVOI = {".png", ".jpg", ".jpeg", ".webp"}
 
 
 def type_image(octets):
     """Format reel d'une image d'apres son contenu (pas son nom) : 'png', 'jpg', 'webp' ou None."""
+    if octets.startswith((b"GIF87a", b"GIF89a")):
+        return "gif"
+    if octets[4:8] == b"ftyp" and octets[8:12] in (b"isom", b"iso2", b"mp41", b"mp42", b"avc1", b"M4V ", b"dash", b"iso5", b"iso6"):
+        return "mp4"
+    if octets.startswith(bytes.fromhex("1a45dfa3")) and b"webm" in octets[:256]:
+        return "webm"
     if octets.startswith(b"\x89PNG\r\n\x1a\n"):
         return "png"
     if octets.startswith(b"\xff\xd8\xff"):
@@ -314,7 +322,7 @@ def type_image(octets):
     return None
 
 
-def copier_photo(dossier_site, nom_origine, octets):
+def copier_photo(dossier_site, nom_origine, octets, banniere=False):
     """Copie la photo dans assets/ et retourne « assets/nom.ext ».
 
     - extension et contenu doivent correspondre a une vraie image png/jpg/webp ;
@@ -324,16 +332,13 @@ def copier_photo(dossier_site, nom_origine, octets):
     """
     if not octets:
         raise ErreurAdmin("Photo : fichier vide.")
-    if len(octets) > TAILLE_PHOTO_MAX:
-        raise ErreurAdmin("Photo : 5 Mo maximum.")
+    if len(octets) > (TAILLE_BANNIERE_MAX if banniere else TAILLE_PHOTO_MAX):
+        raise ErreurAdmin("Bannière : 25 Mo maximum." if banniere else "Photo : 5 Mo maximum.")
     nom = secure_filename(Path(str(nom_origine or "")).name)
     extension = Path(nom).suffix.lower()
-    if extension not in EXT_PHOTOS_ENVOI:
-        raise ErreurAdmin("Photo : formats acceptés : PNG, JPG ou WEBP.")
-    reel = type_image(octets)
-    if reel is None or (reel == "jpg") != (extension in (".jpg", ".jpeg")) \
-            or (reel in ("png", "webp") and extension != "." + reel):
-        raise ErreurAdmin("Photo : le contenu du fichier n'est pas une image PNG, JPG ou WEBP valide.")
+    permis = EXT_PHOTOS_ENVOI | ({".gif", *VIDEOS} if banniere else set())
+    if extension not in permis or type_image(octets) != ("jpg" if extension == ".jpeg" else extension[1:]):
+        raise ErreurAdmin("Format ou contenu de fichier invalide.")
     base = Path(dossier_site) / "assets"
     base.mkdir(exist_ok=True)
     racine = Path(nom).stem[:80] or "photo"
@@ -353,7 +358,7 @@ def copier_photo(dossier_site, nom_origine, octets):
                 raise ErreurAdmin("Photo : trop de fichiers portant ce nom.")
 
 
-def photo_valide(dossier_site, chemin):
+def photo_valide(dossier_site, chemin, banniere=False):
     """Vrai si « chemin » designe une image existante dans assets."""
     if not chemin.startswith("assets/") or "\\" in chemin:
         return False
@@ -363,7 +368,7 @@ def photo_valide(dossier_site, chemin):
         cible.relative_to(base)
     except ValueError:
         return False
-    return (cible.is_file() or os.environ.get("SEPP_CLOUD_MODE") == "1") and cible.suffix.lower() in EXT_IMAGES
+    return (cible.is_file() or os.environ.get("SEPP_CLOUD_MODE") == "1") and cible.suffix.lower() in (EXT_IMAGES + VIDEOS if banniere else EXT_IMAGES)
 
 
 def ordre_categorie(srv, categorie):
@@ -513,7 +518,7 @@ def installer(app, srv):
         secret=secret_path.read_text(encoding="ascii").strip()
     app.secret_key = secret
     app.config.update(
-        MAX_CONTENT_LENGTH=TAILLE_PHOTO_MAX + 512 * 1024,  # photo 5 Mo + en-tetes
+        MAX_CONTENT_LENGTH=TAILLE_BANNIERE_MAX + 512 * 1024,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Strict",
         SESSION_COOKIE_SECURE=os.environ.get("SEPP_CLOUD_MODE") == "1",
@@ -822,7 +827,7 @@ def installer(app, srv):
 
         if nom == BANNIERES_NOM:
             image = t["trouver"]("image")
-            if image and valeurs.get(image) is not None and not photo_valide(srv["DOSSIER"], valeurs[image]):
+            if image and valeurs.get(image) is not None and not photo_valide(srv["DOSSIER"], valeurs[image], banniere=True):
                 raise ErreurAdmin("Bannière : la photo doit être une image du dossier assets.")
 
         if t["cfg"]["mode"] == "edit":
@@ -1095,14 +1100,15 @@ def installer(app, srv):
         fichier = request.files.get("photo")
         if fichier is None or not fichier.filename:
             raise ErreurAdmin("Aucun fichier reçu.")
-        octets = fichier.read(TAILLE_PHOTO_MAX + 1)
+        banniere = request.form.get('banner') == '1'
+        octets = fichier.read((TAILLE_BANNIERE_MAX if banniere else TAILLE_PHOTO_MAX) + 1)
         nom=fichier.filename
         if os.environ.get("SEPP_CLOUD_MODE") == "1":
             original=Path(nom)
             nom=original.stem+"-"+secrets.token_hex(8)+original.suffix
-        chemin = copier_photo(srv["DOSSIER"], nom, octets)
+        chemin = copier_photo(srv["DOSSIER"], nom, octets, banniere)
         if os.environ.get("SEPP_CLOUD_MODE") == "1":
-            mime={"png":"image/png","jpg":"image/jpeg","webp":"image/webp"}[type_image(octets)]
+            mime={"png":"image/png","jpg":"image/jpeg","webp":"image/webp","gif":"image/gif","mp4":"video/mp4","webm":"video/webm"}[type_image(octets)]
             with ouvrir() as cn:
                 cn.execute('INSERT INTO public.photos_session (chemin,contenu,mime) VALUES (%s,%s,%s)',(chemin,octets,mime))
         print(f"[admin] Photo copiée : {chemin}", flush=True)
@@ -1111,7 +1117,7 @@ def installer(app, srv):
     @app.errorhandler(RequestEntityTooLarge)
     def trop_gros(erreur):
         if request.path.startswith("/admin/api/"):
-            return jsonify({"erreur": "Photo : 5 Mo maximum."}), 413
+            return jsonify({"erreur": "Fichier trop volumineux (25 Mo maximum pour une bannière)."}), 413
         return erreur
 
     @app.post("/admin/api/t/<nom>")

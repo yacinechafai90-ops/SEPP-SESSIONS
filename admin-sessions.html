@@ -2,10 +2,40 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<script>
+if (location.protocol === 'file:') location.replace('http://127.0.0.1:5002/admin');
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gestion des sessions — Catalogue Samsung</title>
-<link rel="stylesheet" href="/admin/ui/admin-sessions.css">
-</head>
+<link rel="stylesheet" href="/admin/ui/admin-sessions.css?v=cash-promo1">
+<style>
+.desk{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 18px;padding:12px;background:white;border:1px solid var(--bordure);border-radius:14px}
+.desk input,#findClient,#sortClient{font:inherit;padding:10px;border:1px solid var(--bordure);border-radius:9px;min-width:0}
+#banner-rows [draggable=true]{cursor:grab}
+#banner-dialog label[hidden],.page [hidden]{display:none!important}
+#quickSpec{color:var(--bleu);background:var(--bleu-fond)}
+.desk button,#quickSpec,#missingRows button{font:inherit;font-weight:600;border:1px solid var(--bordure);border-radius:10px;background:white;color:var(--bleu);padding:10px 14px;cursor:pointer}
+.desk button.primary,.desk button:hover,#quickSpec:hover{background:var(--bleu);color:white}
+#session-card .session-picker{flex-wrap:wrap}
+#findClient{flex:1;min-width:145px}
+#scope-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}
+#scope-summary strong{overflow-wrap:anywhere}
+#scope-summary[data-mode="all"]{color:var(--orange);background:var(--orange-fond);border-radius:10px;padding:10px}
+#workspace .tabs{align-items:stretch;gap:6px;margin:0 0 14px;padding:8px;background:white;border:1px solid var(--bordure);border-radius:14px}
+#workspace .tabs button{margin:0;min-height:44px;border:0;border-radius:8px;flex:1 1 auto}
+#workspace .tabs button.active{background:var(--bleu-fond);color:var(--bleu)}
+#workspace .save-bar:has(> [hidden]+[hidden]){display:none}
+@media(min-width:980px){
+.side #workspace .save-bar{grid-column:1/-1;grid-row:1;margin:0}
+.side #workspace .panel{grid-row:2}
+.side #workspace .tabs button{width:100%}
+.side #workspace{display:grid;grid-template-columns:190px minmax(0,1fr);gap:14px;align-items:start}
+.side #workspace>*{grid-column:2;min-width:0}
+.side #workspace .tabs{grid-column:1;grid-row:2;display:flex;flex-direction:column;position:sticky;top:16px;margin:0}
+.side .tabs button{text-align:left}
+.side .session-picker{flex-wrap:wrap}
+}
+</style></head>
 <body>
 <header class="app-head">
   <div><small>Catalogue Samsung</small><h1>Gestion des sessions</h1></div>
@@ -28,7 +58,10 @@
     </div>
     <p id="session-state" class="muted">Sélectionnez une session pour voir ses données.</p>
 
-    <fieldset class="scope">
+    <div id="scope-summary"><strong id="scope-caption" aria-live="polite"></strong>
+      <button type="button" class="secondary" id="scope-toggle" aria-controls="scope-options" aria-expanded="true">Masquer</button>
+    </div>
+    <fieldset class="scope" id="scope-options">
       <legend>Cibles des modifications</legend>
       <div class="mode-grille" role="radiogroup" aria-label="Cibles des modifications">
         <label class="mode">
@@ -69,6 +102,7 @@
             <button type="button" id="groupe-vider" class="secondary">Vider</button>
           </div>
           <div id="cibles-list" class="cibles-grille"></div>
+          <button type="button" id="scope-done" class="primary">Valider le groupe</button>
         </details>
       </div>
     </fieldset>
@@ -173,7 +207,7 @@
           <span class="muted">Colonnes et ordre identiques à Brandshops.csv.</span>
         </form>
       </details>
-      <div class="table-wrap"><table><thead><tr><th>Brandshop</th><th>Ville</th><th>Adresse</th><th>Google Maps</th><th>État</th><th class="actions-col">Actions</th></tr></thead><tbody id="shop-rows"></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>Showroom</th><th>Wilaya</th><th>Téléphone</th><th>E-mail</th><th>Google Maps</th><th class="actions-col">Actions</th></tr></thead><tbody id="shop-rows"></tbody></table></div>
     </div>
 
     <!-- Fiches techniques -->
@@ -196,11 +230,11 @@
     <!-- Remises -->
     <div id="discounts" class="card panel" hidden>
       <div class="heading">
-        <div><h2>Remises</h2><p class="muted">Remise appliquée au panier, en pourcentage, dès que le client atteint le nombre d'articles minimum.</p></div>
+        <div><h2>Remises</h2><p class="muted">Remise appliquée au panier dès que le client atteint le minimum. Saisissez 0 pour désactiver la promotion et la masquer de l’accueil.</p></div>
       </div>
       <form id="remise-min-form" class="form-row">
         <label class="grow">Nombre d'articles minimum pour activer la remise
-          <input id="remise-min" type="number" min="1" max="99" step="1" inputmode="numeric" required>
+          <input id="remise-min" type="number" min="0" max="99" step="1" inputmode="numeric" required>
         </label>
         <button class="secondary">Enregistrer le minimum</button>
       </form>
@@ -211,6 +245,13 @@
         <label>Remise 24 mois (%)<input id="discount-24" required inputmode="decimal"></label>
         <button class="primary">Enregistrer les remises</button>
       </form>
+      <section class="cash-promo-manager" aria-labelledby="cash-promo-title">
+        <div class="heading"><div><h3 id="cash-promo-title">Promotion paiement comptant</h3><p class="muted">Ajoutez des paliers quantité/remise. Le palier atteint le plus élevé s’applique uniquement au comptant, jamais aux mensualités. Supprimez tous les paliers pour désactiver cette promotion.</p></div></div>
+        <form id="cash-promotion-form">
+          <div id="cash-promotion-tiers"></div>
+          <div class="cash-promo-actions"><button type="button" class="secondary" id="cash-promotion-add">Ajouter un palier</button><button type="submit" class="primary">Enregistrer la promotion comptant</button></div>
+        </form>
+      </section>
       <details class="tool">
         <summary>Importer les remises depuis Excel ou CSV</summary>
         <form id="import-discounts" class="upload">
@@ -243,10 +284,10 @@
     <section id="banners" class="card panel" hidden>
       <div class="heading">
         <div><h2>Bannières de cette session</h2><p class="muted">Photos du diaporama de la page d'accueil, propres à cette session. Maximum 10 photos ; chaque numéro d'ordre ne sert qu'à une seule bannière. Sans bannière propre, le site affiche les bannières communes.</p></div>
-        <button type="button" id="add-banner" class="primary">+ Ajouter une photo</button>
+        <button type="button" id="add-banner" class="primary">+ Ajouter une bannière</button>
       </div>
       <p id="banner-count" class="muted" aria-live="polite"></p>
-      <div class="table-wrap"><table><thead><tr><th>Photo</th><th>Titre</th><th>Ordre</th><th>Statut</th><th class="actions-col">Actions</th></tr></thead><tbody id="banner-rows"></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>Photo</th><th>Titre</th><th>Glisser pour trier</th><th>Statut</th><th class="actions-col">Actions</th></tr></thead><tbody id="banner-rows"></tbody></table></div>
     </section>
 
   </section>
@@ -304,14 +345,14 @@
 
 <dialog id="banner-dialog"><form id="banner-form" class="dialog-form">
   <h2 id="banner-dialog-title">Ajouter une bannière</h2>
-  <label>Photo (PNG, JPG ou WEBP, 5 Mo max)<input id="banner-file" type="file" accept="image/png,image/jpeg,image/webp" required></label>
+  <label>Bannière (PNG, JPG, WEBP, GIF, MP4 ou WebM, 25 Mo max)<input id="banner-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,.mp4,.webm" required></label>
   <label>Titre (texte alternatif)<input id="banner-title" maxlength="200"></label>
-  <label>Ordre d'affichage<select id="banner-order" required></select></label>
+  <label hidden>Ordre d'affichage<select id="banner-order" required></select></label>
   <label>Statut<select id="banner-status"><option value="actif">actif</option><option value="inactif">inactif</option><option value="supprimé">supprimé</option></select></label>
   <p id="banner-error" role="alert"></p>
   <div class="dialog-actions"><button type="button" data-close="banner-dialog">Annuler</button><button class="primary">Enregistrer</button></div>
 </form></dialog>
 
-<script defer src="/admin/ui/admin-sessions.js"></script>
+<script defer src="/admin/ui/admin-sessions.js?v=media4"></script>
 </body>
 </html>
