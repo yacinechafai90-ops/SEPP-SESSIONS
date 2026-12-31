@@ -256,6 +256,7 @@ function ligneTableau(valeurs,nouveau=false){
 function valeurCellule(input){return input.type==='checkbox'?String(input.checked):input.value.trim()}
 function rendreTableau(lignes){
  tableauOriginal=new Map();
+ const cols=[...COLONNES_TABLEAU(),'actif'];
  const entetes=cols.map(c=>`<th data-col="${esc(c)}">${esc(c==='actif'?'Statut':c.trim())}</th>`).join('');
  const champsFiltres=cols.map(c=>`<th><select aria-label="Filtrer ${esc(c)}" data-filtre="${esc(c)}"><option value="">Tous</option></select></th>`).join('');
  $('grille').innerHTML='<thead><tr><th><input type="checkbox" id="selection-tout" title="Sélectionner les lignes affichées"></th>'+entetes+'</tr><tr class="filtres"><th></th>'+champsFiltres+'</tr></thead><tbody></tbody>';
@@ -709,38 +710,16 @@ api('moi').then(m=>{
 
 const bar=document.createElement('div');
 bar.className='desk';
-bar.innerHTML='<button id="clients">Sessions clients</button><button id="staff" hidden>Administrateurs</button><button id="stats">Tableau de bord</button>';
+bar.innerHTML='<button id="clients">Sessions clients</button><button id="staff" hidden>Administrateurs</button>';
 $('session-card').before(bar);
-const dashboard=document.createElement('section');
-dashboard.className='card';dashboard.hidden=true;
-bar.after(dashboard);
 function area(name){
  $('session-card').hidden=name!=='clients';
  $('workspace').hidden=name!=='clients'||!uid();
  $('administrateurs').hidden=name!=='staff'||$('staff').hidden;
- dashboard.hidden=name!=='stats';
- for(const id of ['clients','staff','stats'])$(id).classList.toggle('primary',name===id);
+
+ for(const id of ['clients','staff'])$(id).classList.toggle('primary',name===id);
 }
 $('clients').onclick=()=>area('clients');$('staff').onclick=()=>area('staff');
-$('stats').onclick=async()=>{
- area('stats');dashboard.textContent='Chargement…';
- try{
- const {commandes}=await api('impressions');
- dashboard.innerHTML='<h2>Demandes d’impression et PDF</h2><p>Un bon enregistré par demande, y compris si l’impression est ensuite annulée.</p><div class="desk"><input id="findPrint" placeholder="Nom, entreprise ou téléphone"><label>Du <input type=date id="startPrint"></label><label>Au <input type=date id="endPrint"></label></div><h3 id="numbers"></h3><div id="companies" class="desk"></div><div class="table-wrap"><table><thead><tr><th>Bon</th><th>Date</th><th>Nom</th><th>Entreprise</th><th>Téléphone</th></tr></thead><tbody id="logs"></tbody></table></div>';
- function update(){
- const list=commandes.filter(c=>{
- const day=new Date(c.iso).toLocaleDateString('sv-SE');
- return day>= $('startPrint').value && day<=($('endPrint').value||'9999') && normalize([c.nom,c.entreprise,c.telephone].join(' ')).includes(normalize($('findPrint').value))
- });
- const counts=new Map();
- list.forEach(c=>counts.set(c.entreprise,(counts.get(c.entreprise)||0)+1));
- $('numbers').textContent=list.length+' bons · '+counts.size+' entreprises · '+new Set(list.map(c=>c.telephone)).size+' téléphones distincts';
- $('companies').innerHTML=[...counts].sort((a,b)=>b[1]-a[1]).map(([k,n])=>'<span class="badge">'+esc(k)+' · '+n+'</span>').join('');
- $('logs').innerHTML=list.map(c=>'<tr>'+[c.id,new Date(c.iso).toLocaleString('fr-FR'),c.nom,c.entreprise,c.telephone].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('');
- }
- dashboard.oninput=update;update();
- }catch(e){dashboard.textContent=e.message}
-};
 $('session-select').insertAdjacentHTML('beforebegin','<input id="findClient" type="search" placeholder="Rechercher une session"><select id="sortClient" aria-label="Tri des sessions"><option>A → Z</option><option>Z → A</option><option>Actives en premier</option></select>');
 function clientsList(){
  const sel=$('session-select'),id=sel.value,mode=$('sortClient').selectedIndex;

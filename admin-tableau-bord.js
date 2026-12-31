@@ -86,10 +86,12 @@
     const vieux = L.filter((c) => c.statut === 'attente' && joursDepuis(c) > 7).length;
     const carte = (titre, valeur, detail, classe = '') => `<article><span>${titre}</span><strong class="${classe}">${valeur}</strong><small>${detail}</small></article>`;
     $('tb-kpis').innerHTML = [
-      carte('Commandes', nombre(L.length), "bons d'enlèvement"),
-      carte('Total comptant', dinars(total), 'total des ventes'),
+      carte('Bons enregistrés', nombre(L.length), 'demandes impression / PDF'),
+      carte('Téléphones distincts', nombre(new Set(L.map(c => (c.telephone || '').replace(/[^0-9]/g,'')).filter(Boolean)).size), 'dans la sélection'),
+      carte('Entreprises', nombre(new Set(L.map(c => c.entreprise).filter(Boolean)).size), 'dans la sélection'),
+      carte('Total comptant', dinars(total), 'valeur des bons'),
       carte('Panier moyen', dinars(L.length ? total / L.length : 0), 'par commande'),
-      carte('Unités vendues', nombre(qte), 'produits sortis'),
+      carte('Articles', nombre(qte), 'sur les bons'),
       carte('Mensualités cumulées', dinars(mens), 'financements, par mois'),
       carte('Taux de récupération', (L.length ? Math.round((recup / L.length) * 100) : 0) + ' %', recup + ' récupérées'),
       carte('En attente > 7 jours', nombre(vieux), 'à relancer', vieux ? 'alerte' : ''),

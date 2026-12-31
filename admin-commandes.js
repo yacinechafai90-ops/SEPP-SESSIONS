@@ -58,10 +58,10 @@
 
   function afficher() {
     const total = commandes.length;
-    const attente = commandes.filter((c) => c.statut === 'attente').length;
-    const recuperee = commandes.filter((c) => c.statut === 'recuperee').length;
+    const attente = filtrees.filter((c) => c.statut === 'attente').length;
+    const recuperee = filtrees.filter((c) => c.statut === 'recuperee').length;
     const montant = filtrees.reduce((somme, c) => somme + (Number(c.montant) || 0), 0);
-    $('kpi-total').textContent = nombre(total);
+    $('kpi-total').textContent = nombre(filtrees.length);
     $('kpi-attente').textContent = nombre(attente);
     $('kpi-recuperee').textContent = nombre(recuperee);
     $('kpi-montant').textContent = dinars(montant);
@@ -72,7 +72,7 @@
       const produits = (c.lignes || []).map((l) => `${echapper(l.reference)} × ${l.qty}`).join('<br>');
       const mensualite = c.duree === 'cash' ? '—' : dinars(c.mensualite);
       return `<tr data-id="${c.id}">
-        <td>${echapper(c.date)}</td>
+        <td>${echapper(c.date)}<br><small>Bon nº ${c.id}</small></td>
         <td><strong>${echapper(c.nom)}</strong></td>
         <td>${echapper(c.entreprise)}</td>
         <td>${echapper(c.ville)}</td>
@@ -88,6 +88,7 @@
           <div class="statut-boutons" style="margin-top:6px">
             <button type="button" data-statut="attente" aria-pressed="${c.statut === 'attente'}">En attente</button>
             <button type="button" data-statut="recuperee" aria-pressed="${c.statut === 'recuperee'}">Récupérée</button>
+            <button type="button" data-delete style="color:#a82036" aria-label="Supprimer le bon nº ${c.id}">Supprimer</button>
           </div>
         </td>
       </tr>`;
@@ -97,7 +98,7 @@
   async function charger() {
     $('compte').textContent = 'Chargement…';
     try {
-      const reponse = await fetch(API, { credentials: 'same-origin' });
+      const reponse = await fetch(API, { credentials: 'same-origin', headers: {'X-Admin':'oui'}, cache:'no-store' });
       if (!reponse.ok) throw new Error('HTTP ' + reponse.status);
       const donnees = await reponse.json();
       commandes = donnees.commandes || [];
@@ -109,6 +110,26 @@
     }
   }
 
+  async function supprimerBon(button) {
+    const id = Number(button.closest('tr').dataset.id);
+    const bon = commandes.find(c => c.id === id);
+    if (!bon || !confirm(`Supprimer définitivement le bon nº ${id} de ${bon.nom} (${bon.entreprise}) du ${bon.date} ? Il sera retiré des statistiques.`)) return;
+    button.disabled = true;
+    try {
+      const response = await fetch(`${API}/${id}?confirmation=${id}`, {
+        method:'DELETE', credentials:'same-origin', headers:{'X-Admin':'oui'}
+      });
+      if (!response.ok || !(await response.json()).ok) throw Error('HTTP '+response.status);
+      commandes = commandes.filter(c => c.id !== id);
+      remplirBoutiques();
+      appliquerFiltres();
+      document.dispatchEvent(new CustomEvent('commandes-chargees', {detail:commandes}));
+    } catch (error) {
+      button.disabled=false;
+      alert('Suppression impossible. '+error.message);
+    }
+  }
+
   async function changerStatut(id, statut, bouton) {
     const ligne = bouton.closest('tr');
     ligne.querySelectorAll('button').forEach((b) => { b.disabled = true; });
@@ -116,7 +137,7 @@
       const reponse = await fetch(`${API}/${id}/statut`, {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'X-Admin':'oui', 'Content-Type': 'application/json' },
         body: JSON.stringify({ statut }),
       });
       if (!reponse.ok) throw new Error('HTTP ' + reponse.status);
@@ -220,10 +241,13 @@
       appliquerFiltres();
     });
     $('actualiser').addEventListener('click', charger);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) charger(); });
     $('exporter-csv').addEventListener('click', exporterCsv);
     $('exporter-xls').addEventListener('click', exporterXls);
 
     $('corps').addEventListener('click', (evenement) => {
+      const remove = evenement.target.closest('button[data-delete]');
+      if (remove) return supprimerBon(remove);
       const bouton = evenement.target.closest('button[data-statut]');
       if (!bouton) return;
       const id = Number(bouton.closest('tr').dataset.id);
@@ -241,18 +265,6 @@
       const aujourdhui = new Date().toISOString().slice(0, 10);
       ecrireRappels(lireRappels().map((r) => (r.date <= aujourdhui ? { ...r, vu: true } : r)));
       afficherRappels();
-    });
-
-    document.querySelectorAll('.onglet').forEach((bouton) => {
-      bouton.addEventListener('click', () => {
-        const vue = bouton.dataset.vue;
-        document.querySelectorAll('.onglet').forEach((o) => {
-          o.classList.toggle('actif', o === bouton);
-          o.setAttribute('aria-selected', String(o === bouton));
-        });
-        $('vue-commandes').hidden = vue !== 'commandes';
-        $('vue-tableau').hidden = vue !== 'tableau';
-      });
     });
 
     afficherRappels();
