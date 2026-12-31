@@ -44,6 +44,7 @@ async function details(){
  const detail=await api('sessions/'+id+'/details');
  if(id!==uid())return;
  state.detail=detail;
+ $('product-date').textContent='Dernière mise à jour de la session · '+(detail.user.updated_at?new Date(detail.user.updated_at).toLocaleString('fr-FR'):'—');
  $('session-state').textContent=state.detail.user.actif?'Session active':'Session désactivée';
  $('toggle-session').title=state.detail.user.actif?'Désactiver la session':'Activer la session';
  $('remise-min').value=state.detail.user.remise_minimum??3;
@@ -238,8 +239,9 @@ function ajouterProduit(){
  tbody.insertAdjacentHTML('beforeend',ligneTableau(Object.fromEntries(COLONNES_TABLEAU().map(c=>[c,''])),true));
  const tr=tbody.lastElementChild;
  tr.querySelectorAll('td').forEach(td=>td.classList.add('modifie'));
- majRangs();majBarreTableau();appliquerFiltres();
+ majRangs();majBarreTableau();actualiserFiltres();appliquerFiltres();
  tr.classList.remove('masquee');
+ actualiserFiltres();
  tr.querySelector('input[data-col="REFERENCE "]').focus();
 }
 function ligneTableau(valeurs,nouveau=false){
@@ -254,10 +256,8 @@ function ligneTableau(valeurs,nouveau=false){
 function valeurCellule(input){return input.type==='checkbox'?String(input.checked):input.value.trim()}
 function rendreTableau(lignes){
  tableauOriginal=new Map();
- tableauTri={col:null,sens:1};
- const cols=[...COLONNES_TABLEAU(),'actif'];
- const entetes=cols.map(c=>`<th data-col="${esc(c)}" title="Cliquez pour trier">${esc(c==='actif'?'status':c.trim())}<span class="tri"></span></th>`).join('');
- const champsFiltres=cols.map(c=>c==='actif'?'<th><select data-filtre="actif"><option value="">Tous</option><option value="true">Actif</option><option value="false">Inactif</option></select></th>':`<th><input data-filtre="${esc(c)}" placeholder="Filtrer" autocomplete="off"></th>`).join('');
+ const entetes=cols.map(c=>`<th data-col="${esc(c)}">${esc(c==='actif'?'Statut':c.trim())}</th>`).join('');
+ const champsFiltres=cols.map(c=>`<th><select aria-label="Filtrer ${esc(c)}" data-filtre="${esc(c)}"><option value="">Tous</option></select></th>`).join('');
  $('grille').innerHTML='<thead><tr><th><input type="checkbox" id="selection-tout" title="Sélectionner les lignes affichées"></th>'+entetes+'</tr><tr class="filtres"><th></th>'+champsFiltres+'</tr></thead><tbody></tbody>';
  $('grille').tBodies[0].innerHTML=lignes.map(l=>{
   COLONNES_TABLEAU().forEach(c=>tableauOriginal.set(l['REFERENCE ']+'|'+c,String(l[c]??'').trim()));
@@ -266,30 +266,52 @@ function rendreTableau(lignes){
  }).join('');
  majRangs();
  majBarreTableau();
- appliquerFiltres();
+ actualiserFiltres();appliquerFiltres();
 }
-/* Tri (clic sur l'en-tête) et filtres par colonne. */
-let tableauTri={col:null,sens:1};
 const valeurTri=(tr,col)=>{const champ=champDeLigne(tr,col);return champ?valeurCellule(champ):''};
-const nombreTri=v=>parseFloat(v.replace(/\s/g,'').replace(',','.'))||0;
-const comparateurTexteTri=new Intl.Collator('fr',{numeric:true,sensitivity:'base'});
-function trierTableau(col){
- tableauTri=tableauTri.col===col?{col,sens:-tableauTri.sens}:{col,sens:1};
- const tbody=$('grille').tBodies[0];
- const lignes=[...tbody.rows];
- const nombres=lignes.every(tr=>{const v=valeurTri(tr,col).replace(/\s/g,'').replace(',','.');return v===''||isFinite(v)});
- lignes.sort((a,b)=>{
-  const x=valeurTri(a,col),y=valeurTri(b,col);
-  if(x===''||y==='')return (x==='')-(y==='');
-  // Comme Excel, compare les suites de chiffres à l'intérieur du texte comme des nombres :
-  // « Front 7 », « Front 8 », puis « Front 10 ». Ignore aussi casse et accents.
-  const c=nombres?nombreTri(x)-nombreTri(y):comparateurTexteTri.compare(x,y);
-  return c*tableauTri.sens;
+function actualiserFiltres(){
+ const rows=$('grille').tBodies[0]?.rows;
+ if(!rows)return;
+ const filters=[...$('grille').querySelectorAll('select[data-filtre]')];
+ const values=filters.map(()=>new Map());
+ const refs=new Map(),issues=[];
+ const data=Array.from(rows,tr=>{
+  const fields=new Map([...tr.querySelectorAll('input[data-col]')].map(el=>[el.dataset.col,el]));
+  const ref=fields.get('REFERENCE ').value.trim();
+  refs.set(ref,(refs.get(ref)||0)+1);
+  return {fields,ref};
  });
- lignes.forEach(tr=>tbody.appendChild(tr));
- majRangs();
- $('grille').querySelectorAll('thead th[data-col] .tri').forEach(s=>{s.textContent=s.parentElement.dataset.col===tableauTri.col?(tableauTri.sens>0?' ▲':' ▼'):''});
+ data.forEach(({fields,ref},i)=>{
+  const errors=[];
+  filters.forEach((filter,k)=>{
+   const col=filter.dataset.filtre,el=fields.get(col),value=valeurCellule(el);
+   const label=col==='actif'?(el.checked?'Actif':'Inactif'):value||'(Vide)';
+   values[k].set('='+normalize(value),label);
+   let error='';
+   if(col==='REFERENCE '&&refs.get(ref)>1)error='Référence en double';
+   if(!value&&['category','sous categorie','reference','designation','prix showroom','prix b2b cash + timbre','facilite 6 mois','facilite 12 mois','facilite 18 mois'].includes(col.trim().toLowerCase()))error=col.trim()+' manquant';
+   if(value&&/^(prix |facilite |timbre)/i.test(col)&&!/^\d+([.,]\d{1,2})?$/.test(value.replace(/\s/g,'')))error=col+' invalide';
+   el.closest('td').classList.toggle('erreur-produit',!!error);
+   if(error)errors.push(error);
+  });
+  if(errors.length)issues.push((ref||'Ligne '+(i+1))+' — '+errors.join(', '));
+ });
+ filters.forEach((f,i)=>{
+  const prev=f.value;
+  f.replaceChildren(new Option('Tous',''),...[...values[i]].sort((a,b)=>a[1].localeCompare(b[1],'fr')).map(([v,l])=>new Option(l,v)));
+  if(values[i].has(prev))f.value=prev;
+ });
+ $('product-count').textContent='Total produits · '+rows.length;
+ $('issues').hidden=!issues.length;
+ $('issues').querySelector('summary').textContent=issues.length+' produit(s) à corriger';
+ $('issues').querySelector('div').innerHTML=issues.map(esc).join('<br>');
 }
+let updateFilters;
+$('grille').addEventListener('input',e=>{
+ if(!e.target.matches('input[data-col]'))return;
+ clearTimeout(updateFilters);
+ updateFilters=setTimeout(actualiserFiltres,350);
+});
 function appliquerFiltres(){
  const q=normalize($('tableau-recherche').value.trim());
  const filtres=[...$('grille').querySelectorAll('[data-filtre]')].map(f=>[f.dataset.filtre,f.value.trim()]).filter(([,v])=>v!=='');
@@ -297,7 +319,7 @@ function appliquerFiltres(){
  let visibles=0;
  lignes.forEach(tr=>{
   const texte=normalize([...tr.querySelectorAll('input[data-col]:not([type=checkbox])')].map(i=>i.value).join(' '));
-  const ok=(!q||texte.includes(q))&&filtres.every(([col,v])=>col==='actif'?valeurTri(tr,'actif')===v:normalize(valeurTri(tr,col)).includes(normalize(v)));
+  const ok=(!q||texte.includes(q))&&filtres.every(([col,v])=>'='+normalize(valeurTri(tr,col))===v);
   tr.classList.toggle('masquee',!ok);
   if(ok)visibles++;
  });
@@ -317,6 +339,7 @@ async function chargerTableau(){
   if(id!==uid())return;
   tableauColonnes=data.colonnes;
   rendreTableau(data.lignes);
+  actualiserFiltres();
   $('tableau-info').textContent=data.lignes.length+' produit(s)';
  }catch(error){notice(error.message,true)}
 }
@@ -395,7 +418,6 @@ $('grille').addEventListener('change',e=>{
  }else if(e.target.matches('.selection'))majSelection();
 });
 $('tableau-recherche').addEventListener('input',appliquerFiltres);
-$('grille').addEventListener('click',e=>{const th=e.target.closest('thead th[data-col]');if(th)trierTableau(th.dataset.col)});
 for(const type of ['input','change'])$('grille').addEventListener(type,e=>{if(e.target.matches('[data-filtre]'))appliquerFiltres()});
 $('grille').addEventListener('input',e=>{
  if(!e.target.matches('input[data-col]'))return;
@@ -480,7 +502,7 @@ $('grille').addEventListener('paste',e=>{
  nouvelles.forEach(tr=>tr.querySelectorAll('td').forEach(td=>td.classList.add('modifie')));
  majRangs();
  majBarreTableau();
- appliquerFiltres();
+ actualiserFiltres();appliquerFiltres();
  notice(lignes.length+' ligne(s) collée(s)'+(nouvelles.length?', dont '+nouvelles.length+' nouvelle(s)':'')+'. Vérifiez puis enregistrez.');
 });
 $('excel-form').onsubmit=async e=>{e.preventDefault();if(!confirmScope('Importer ce fichier produits'))return;const form=new FormData();form.append('fichier',$('excel-file').files[0]);try{const result=await api('sessions/'+uid()+'/import/products','POST',form);await details();$('excel-file').value='';notice(result.imported+' produits importés ou mis à jour pour '+scopeText()+'.')}catch(error){notice(error.message,true)}};
@@ -687,18 +709,11 @@ api('moi').then(m=>{
 
 const bar=document.createElement('div');
 bar.className='desk';
-bar.innerHTML='<button id="clients">Sessions clients</button><button id="staff" hidden>Administrateurs</button><button id="stats">Tableau de bord</button><span style="flex:1"></span><button id="wide">A · Onglets</button><button id="side">B · Menu latéral</button>';
+bar.innerHTML='<button id="clients">Sessions clients</button><button id="staff" hidden>Administrateurs</button><button id="stats">Tableau de bord</button>';
 $('session-card').before(bar);
 const dashboard=document.createElement('section');
 dashboard.className='card';dashboard.hidden=true;
 bar.after(dashboard);
-function layout(side){
- document.body.classList.toggle('side',side);
- $('side').classList.toggle('primary',side);$('wide').classList.toggle('primary',!side);
- localStorage.setItem('crudLayout',side?'B':'A');
-}
-$('wide').onclick=()=>layout(false);$('side').onclick=()=>layout(true);
-layout(localStorage.getItem('crudLayout')==='B');
 function area(name){
  $('session-card').hidden=name!=='clients';
  $('workspace').hidden=name!=='clients'||!uid();

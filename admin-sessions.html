@@ -35,8 +35,25 @@ if (location.protocol === 'file:') location.replace('http://127.0.0.1:5002/admin
 .side .tabs button{text-align:left}
 .side .session-picker{flex-wrap:wrap}
 }
+#workspace .tabs{background:var(--bleu);color:white;border-color:var(--bleu)}
+#workspace .tabs button{color:white}
+#workspace .tabs button:hover,#workspace .tabs button.active{color:var(--bleu);background:white}
+#session-card{background:#E9EFF7;color:#172B4D;border-color:#CBD5E1}
+#session-card .muted,#session-card .scope legend,#session-card .session-picker label{color:#172B4D}
+#session-card .session-picker :is(input,select){background-color:white;border-color:#CBD5E1}
+#session-card .primary{color:white;background:#1428A0}
+#session-card .secondary{background:#F8FAFC;border-color:#CBD5E1}
+#session-card .secondary:hover:not(:disabled){background:#fff;border-color:#1428A0}
+#session-card #session-state:not(:empty){font-weight:600}
+#session-card input,#session-card select,#session-card .mode,#groupe-zone{color:var(--texte)}
+#session-card .mode:has(input:checked){border-color:#a5caff;box-shadow:0 0 0 3px #ffffff55}
+#product-summary{display:flex;gap:12px 24px;flex-wrap:wrap;align-items:center;padding:14px;background:var(--bleu-fond);border-radius:10px;margin-top:12px}
+#issues{color:#982f18}#issues summary{cursor:pointer;font-weight:bold}
+#grille thead th[data-col]{cursor:default}
+#grille tr.filtres select{max-width:180px;cursor:pointer}
+#grille td.erreur-produit{box-shadow:inset 0 -2px #c63629}
 </style></head>
-<body>
+<body class="side">
 <header class="app-head">
   <div><small>Catalogue Samsung</small><h1>Gestion des sessions</h1></div>
   <nav><span id="whoami" class="muted" style="margin-right:12px"></span><a class="logout" href="/admin/commandes" style="margin-right:12px">Commandes</a><a class="logout" href="/admin/logout">Se déconnecter</a></nav>
@@ -150,7 +167,7 @@ if (location.protocol === 'file:') location.replace('http://127.0.0.1:5002/admin
           <button type="button" id="tableau-enregistrer" class="primary" hidden>Valider et enregistrer</button>
         </div>
         <div class="tableau-scroll"><table class="grille" id="grille"></table></div>
-        <p class="tableau-aide">Cliquez dans une cellule et modifiez-la. Les cellules modifiées sont surlignées ; Entrée passe à la ligne du dessous. Pour coller depuis Excel, sélectionnez vos lignes et colonnes, copiez-les, puis cliquez dans la cellule de départ et collez (Ctrl+V) : les lignes sont réparties à partir de cette cellule et les lignes en trop deviennent de nouveaux produits. Les références existantes ne se modifient pas.</p>
+        <div id="product-summary"><strong id="product-count"></strong><span id="product-date"></span><details id="issues" hidden><summary></summary><div></div></details></div>
       </details>
       <style>
         .tableau-entete{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0}
@@ -353,6 +370,6 @@ if (location.protocol === 'file:') location.replace('http://127.0.0.1:5002/admin
   <div class="dialog-actions"><button type="button" data-close="banner-dialog">Annuler</button><button class="primary">Enregistrer</button></div>
 </form></dialog>
 
-<script defer src="/admin/ui/admin-sessions.js?v=media4"></script>
+<script defer src="/admin/ui/admin-sessions.js?v=filters5"></script>
 </body>
 </html>
