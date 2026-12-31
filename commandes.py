@@ -108,12 +108,15 @@ def installer(app, srv):
                 (uid, nom, entreprise, ville, telephone, boutique, duree, json.dumps(lignes, ensure_ascii=False), comptant, mensualite)).fetchone()
         return jsonify(ok=True, id=row['id'], montant_comptant=float(comptant)), 201
 
-    @app.get('/admin/api/impressions')
-    def impressions():
+    @app.delete('/admin/api/commandes/<int:cid>')
+    def supprimer_bon(cid):
+        if request.args.get('confirmation') != str(cid):
+            return jsonify(erreur='Confirmation requise.'),400
         with connexion() as cn:
-            preparer_table(cn)
-            rows=cn.execute('SELECT id, cree_le, nom, entreprise, telephone FROM public.commandes_bon ORDER BY cree_le DESC').fetchall()
-        return jsonify(commandes=[dict(r,iso=r['cree_le'].isoformat()) for r in rows])
+            cible = cn.execute('DELETE FROM public.commandes_bon WHERE id=%s RETURNING id', (cid,)).fetchone()
+            if not cible:
+                return jsonify(erreur='Bon introuvable.'),404
+        return jsonify(ok=True)
 
     @app.get('/admin/api/commandes')
     def lister_commandes():
@@ -122,7 +125,7 @@ def installer(app, srv):
             lignes = cn.execute('''SELECT c.id, c.cree_le, c.nom, c.entreprise, c.ville, c.telephone, c.boutique, c.duree,
                                           c.lignes, c.montant_comptant, c.mensualite, c.statut, u.identifiant AS session
                                    FROM public.commandes_bon c LEFT JOIN public.utilisateurs_catalogue u ON u.id = c.utilisateur_id
-                                   ORDER BY c.cree_le DESC LIMIT 2000''').fetchall()
+                                   ORDER BY c.cree_le DESC, c.id DESC''').fetchall()
         return jsonify(commandes=[{
             'id': r['id'], 'date': r['cree_le'].strftime('%d/%m/%Y %H:%M'), 'iso': r['cree_le'].isoformat(), 'nom': r['nom'], 'entreprise': r['entreprise'],
             'ville': r['ville'], 'telephone': r['telephone'], 'boutique': r['boutique'], 'duree': r['duree'],
